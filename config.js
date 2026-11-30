@@ -109,6 +109,13 @@ const Config = {
                 ruta: './FarkleDados/index.html',
                 color: '#f5deb2',
                 topics: ['mqtt', 'dados']
+            },
+            {
+                id: 'SincroArcana',
+                nombre: 'SincroArcana',
+                ruta: './SincroArcana/index.html',
+                color: '#f5deb2',
+                topics: ['mqtt', 'dados', 'cartas']
             }
         ];
     },

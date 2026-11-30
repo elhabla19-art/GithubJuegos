@@ -1,0 +1,185 @@
+<!-- index.html -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SincroArcana</title>
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <link rel="apple-touch-icon" href="favicon.ico">
+
+    <link rel="stylesheet" href="style.css">
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+</head>
+<body>
+
+    <!-- LOBBY PRINCIPAL -->
+    <div id="lobbyModal" class="modal-overlay">
+        <div class="modal-box">
+            <h2>SincroArcana</h2>
+            <p>Multijugador</p>
+
+            <div id="sessionBanner" class="session-banner" style="display: none;">
+                <p id="sessionBannerText" class="session-banner-text"></p>
+            </div>
+
+            <div id="urlDataDisplay" class="url-data-display" style="display: none; background: #2a2a4a; padding: 10px; border-radius: 8px; margin-bottom: 15px; border: 1px solid var(--color-secondary);">
+                <div style="display: flex; justify-content: space-between; font-size: 0.85rem;">
+                    <span id="urlPlayerName">---</span>
+                    <span id="urlRoomCode">---</span>
+                </div>
+            </div>
+
+            <div class="modal-buttons">
+                <div class="row-btns">
+                    <button class="modal-btn btn-primary" onclick="entrarSala()" style="flex: 1;">Entrar</button>
+                    <button id="reconnectBtn" class="modal-btn btn-outline" onclick="reconnectToSession()" disabled style="flex: 1;">Reconectar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CARGANDO -->
+    <div id="loadingModal" class="modal-overlay">
+        <div class="modal-box" style="background: transparent; border: none; box-shadow: none;">
+            <h2 id="loadingText">Conectando...</h2>
+        </div>
+    </div>
+
+    <!-- RECLAMO DE NOMBRE (RECONEXION DESDE OTRO DISPOSITIVO) -->
+    <div id="claimModal" class="modal-overlay">
+        <div class="modal-box">
+            <h3>Jugador existente</h3>
+            <p id="claimText">Ya hay un jugador con este nombre en la sala.</p>
+            <div class="modal-buttons">
+                <div class="row-btns">
+                    <button class="modal-btn btn-outline" onclick="declineClaim()">No, soy otro jugador</button>
+                    <button class="modal-btn btn-primary" onclick="acceptClaim()">Si, soy yo</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- AVISO GENERAL (reemplaza alert() nativo) -->
+    <div id="noticeModal" class="modal-overlay" style="display: none;" onclick="closeNotice()">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <h3 id="noticeTitle">Aviso</h3>
+            <p id="noticeText" style="white-space: pre-line;">-</p>
+            <button class="modal-btn btn-primary" onclick="closeNotice()">Entendido</button>
+        </div>
+    </div>
+
+    <!-- SELECTOR GENERICO (opciones, cartas, si/no) -->
+    <div id="selectModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box select-box">
+            <h3 id="selectTitulo">Elige</h3>
+            <div id="selectLista" class="select-lista"></div>
+            <div class="select-pie">
+                <button id="selectCancel" class="modal-btn btn-outline">Cancelar</button>
+                <button id="selectOk" class="modal-btn btn-primary" style="display: none;">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- REINICIAR PARTIDA (SOLO ANFITRION) -->
+    <div id="resetGameModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box">
+            <h3>Reiniciar partida</h3>
+            <p>Esto borrara la mesa, las cartas y las runas de TODOS los jugadores.</p>
+            <div class="modal-buttons">
+                <div class="row-btns">
+                    <button class="modal-btn btn-outline" onclick="closeResetGameModal()">Cancelar</button>
+                    <button class="modal-btn btn-danger" onclick="confirmResetGlobalGame()">Reiniciar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ELIMINAR JUGADOR (SOLO ANFITRION, PIDE CONFIRMACION) -->
+    <div id="removePlayerModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box">
+            <h3>Eliminar jugador</h3>
+            <p id="removePlayerText">¿Seguro que quieres eliminar a este jugador de la sala?</p>
+            <div class="modal-buttons">
+                <div class="row-btns">
+                    <button class="modal-btn btn-outline" onclick="closeRemovePlayerModal()">Cancelar</button>
+                    <button class="modal-btn btn-danger" onclick="confirmRemovePlayer()">Eliminar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE ZOOM (cartas, runas y jugadores) -->
+    <div id="zoomModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box zoom-box">
+            <div id="zoomContent" class="zoom-content">
+                <!-- Se llena dinámicamente -->
+            </div>
+        </div>
+    </div>
+
+    <!-- UI DEL JUEGO -->
+    <header>
+        <h1>SincroArcana</h1>
+        <div id="roomInfoDisplay" class="room-info" style="display: none;"></div>
+    </header>
+
+    <div class="app-container">
+        <div class="board-container">
+            <div id="tablero" class="tablero"></div>
+            <div id="miZona"></div>
+        </div>
+
+        <div class="side-panel">
+            <div class="game-controls">
+                <div style="display: flex; gap: 10px; width: 100%; flex-wrap: wrap;">
+                    <button id="startGameBtn" class="modal-btn btn-primary" onclick="iniciarJuego()" style="flex: 1 1 100%;">Iniciar partida</button>
+                    <button id="rollBtn" class="modal-btn btn-primary" onclick="confirmarTirada()" style="flex: 1 1 45%; display: none;">Tirar dados</button>
+                    <button id="passTurnBtn" class="modal-btn btn-secondary" onclick="terminarTurno()" style="flex: 1 1 45%; display: none;">Terminar turno</button>
+                    <button id="sincroniaBtn" class="modal-btn btn-outline" onclick="abrirControlSincronia()" style="flex: 1 1 45%; display: none;">Manipulación</button>
+                    <button id="habilidadesBtn" class="modal-btn btn-outline" onclick="abrirHabilidades()" style="flex: 1 1 45%; display: none;">Habilidades</button>
+                    <button id="resetGameBtn" class="modal-btn btn-danger" onclick="resetGlobalGame()" style="flex: 1 1 100%;">Reiniciar Todo</button>
+                </div>
+
+                <!-- Turno actual -->
+                <div id="turnoDisplay" class="turno-display">Partida sin iniciar</div>
+                <div id="movimientoDisplay" class="orden-nota"></div>
+
+                <!-- Mi runa y estado -->
+                <div class="my-cards-section">
+                    <h4>Mi Runa</h4>
+                    <div id="my-hero-container" class="my-cards-container"></div>
+                </div>
+            </div>
+
+            <!-- Lista de jugadores -->
+            <div class="leaderboard" id="leaderboardPanel">
+                <h3>Jugadores</h3>
+                <div id="playersList"></div>
+            </div>
+
+            <!-- Registro de eventos -->
+            <div class="leaderboard" id="registroPanel" style="display: flex;">
+                <h3>Registro</h3>
+                <div id="registroList"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/datos.js"></script>
+    <script src="js/modales.js"></script>
+    <script src="js/juego.js"></script>
+    <script src="js/pasivas.js"></script>
+    <script src="js/efectos.js"></script>
+    <script src="js/acciones.js"></script>
+    <script src="js/trucos.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/leaderboard.js"></script>
+    <script src="js/zoom.js"></script>
+    <script src="sesion.js"></script>
+    <script src="mqtt.js"></script>
+    <script src="main.js"></script>
+</body>
+</html>

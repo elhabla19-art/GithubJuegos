@@ -1,0 +1,387 @@
+// js/ui.js
+// ===== RENDER DE LA MESA Y DE MI ZONA =====
+// Las cartas se crean una sola vez y se reutilizan entre renders (clave por carta): asi las imagenes
+// no parpadean al seleccionar o actualizar. Los dados son fisicos: el jugador indica su resultado.
+
+function dadoLibreConValor(d) { return !d.usado && d.v !== null && d.v !== undefined; }
+
+// ----- Ayudas calculadas para el jugador (resaltados, descartes, avisos) -----
+function calcularAyudas() {
+    var r = { activo: false, centro: {}, act: {}, hayJugadas: false, forzados: {}, modoDescarte: false, pendientes: 0 };
+    if (!partida.iniciada || partida.fin || !tengoProgreso() || !esMiTurno() || !partida.turno || !partida.turno.tirado) return r;
+    r.activo = true;
+    var j = J(myId), t = partida.turno;
+    var libres = j.dados.filter(dadoLibreConValor);
+    r.pendientes = dadosPendientes(j).length;
+    var sel = miDado(dadoSel);
+    var lista = (sel && dadoLibreConValor(sel) && sel.t !== 'd20') ? [sel] : libres;
+    var yaActivada = function(id) { return (t.activadasIds || []).indexOf(id) !== -1; };
+    var marca = function(mapa, id, ev) {
+        if (ev.ok) mapa[id] = 'ok';
+        else if (ev.token && mapa[id] !== 'ok') mapa[id] = 'token';
+    };
+    lista.forEach(function(d) {
+        partida.centro.forEach(function(id) { marca(r.centro, id, evaluarUso(myId, d, id, 'toma')); });
+        j.act.forEach(function(id) { if (!yaActivada(id)) marca(r.act, id, evaluarUso(myId, d, id, 'act')); });
+    });
+    r.hayJugadas = libres.some(function(d) {
+        return partida.centro.some(function(id) { var e = evaluarUso(myId, d, id, 'toma'); return e.ok || e.token; }) ||
+            j.act.some(function(id) { if (yaActivada(id)) return false; var e = evaluarUso(myId, d, id, 'act'); return e.ok || e.token; });
+    });
+    descartesForzados(myId).forEach(function(f) { r.forzados[f.carta] = f.dado; });
+    r.modoDescarte = t.acciones === 0 && !Object.keys(r.forzados).length && !r.hayJugadas && r.pendientes === 0 && cartasMano(j).length > 0;
+    return r;
+}
+window.calcularAyudas = calcularAyudas;
+
+// ----- HTML comun de una carta menor (zoom, listas) -----
+function htmlIconosMenor(c) {
+    return '<span title="Umbral (tamano maximo de dado)">\uD83C\uDFB2 D' + c.umbral + '</span>' +
+        '<span title="Toma (valor minimo para tomarla)">\u270B \u2265' + c.toma + '</span>' +
+        '<span title="Activacion (valor minimo para activarla)">\u26A1 \u2265' + c.act + '</span>' +
+        '<span title="Descarte (descartada si un dado sobrante saca esto o menos)">\uD83D\uDDD1 \u2264' + c.desc + '</span>';
+}
+function htmlCartaMenorEstatica(id, clase) {
+    var c = MENORES[id];
+    return '<div class="carta menor ' + (clase || '') + '" data-id="' + id + '" style="--palo:' + colorPalo(c.palo) + '">' +
+        '<div class="carta-nombre">' + escaparHtml(c.nombre) + '</div>' +
+        '<div class="carta-img"><img src="' + c.imagen + '" alt="' + escaparHtml(c.nombre) + '" onerror="cartaSinImagen(this)">' +
+        '<span class="palo-corner">' + iconoPalo(c.palo, 18) + '</span></div>' +
+        '<div class="carta-iconos">' + htmlIconosMenor(c) + '</div></div>';
+}
+function miniPalos(pid) {
+    var c = contarPalos(pid);
+    return LISTA_PALOS.map(function(p) { return '<span class="mini-palo">' + iconoPalo(p, 14) + '<b>' + c[p] + '</b></span>'; }).join(' ');
+}
+
+// ----- Reutilizacion de elementos -----
+function sincronizarFila(fila, items, textoVacio) {
+    var existentes = {};
+    Array.prototype.slice.call(fila.children).forEach(function(el) {
+        if (el.getAttribute('data-key')) existentes[el.getAttribute('data-key')] = el;
+        else fila.removeChild(el);
+    });
+    var usados = {}, previo = null;
+    items.forEach(function(it) {
+        var el = existentes[it.key];
+        if (!el) { el = it.crear(); el.setAttribute('data-key', it.key); }
+        usados[it.key] = true;
+        it.actualizar(el);
+        var ref = previo ? previo.nextSibling : fila.firstChild;
+        if (el !== ref) fila.insertBefore(el, ref);
+        previo = el;
+    });
+    Object.keys(existentes).forEach(function(k) { if (!usados[k] && existentes[k].parentNode === fila) fila.removeChild(existentes[k]); });
+    if (!items.length) {
+        var v = document.createElement('span');
+        v.className = 'vacio'; v.textContent = textoVacio || 'Vacio';
+        fila.appendChild(v);
+    }
+}
+// click normal + pulsacion larga / clic derecho = ver carta en grande
+function enlazarCarta(el, accionClick, accionZoom) {
+    var timer = null;
+    el.addEventListener('click', function() { if (el._lp) { el._lp = false; return; } accionClick(); });
+    el.addEventListener('contextmenu', function(e) { e.preventDefault(); accionZoom(); });
+    el.addEventListener('touchstart', function() { el._lp = false; timer = setTimeout(function() { el._lp = true; accionZoom(); }, 550); }, { passive: true });
+    ['touchend', 'touchmove', 'touchcancel'].forEach(function(ev) { el.addEventListener(ev, function() { clearTimeout(timer); }, { passive: true }); });
+}
+
+function crearCartaMenorEl(id, zona) {
+    var c = MENORES[id];
+    var el = document.createElement('div');
+    el.className = 'carta menor';
+    el.setAttribute('data-id', id);
+    el.style.setProperty('--palo', colorPalo(c.palo));
+    el.innerHTML = '<div class="carta-nombre">' + escaparHtml(c.nombre) + '</div>' +
+        '<div class="carta-img"><img src="' + c.imagen + '" alt="' + escaparHtml(c.nombre) + '" onerror="cartaSinImagen(this)">' +
+        '<span class="palo-corner">' + iconoPalo(c.palo, 18) + '</span></div>' +
+        '<div class="carta-iconos">' + htmlIconosMenor(c) + '</div>';
+    var zoom = function() { abrirZoomMenor(id, zona === 'centro' ? 'centro' : 'mia'); };
+    enlazarCarta(el, function() {
+        var ay = calcularAyudas(), sel = miDado(dadoSel);
+        var haySel = ay.activo && sel && dadoLibreConValor(sel) && sel.t !== 'd20';
+        var j = J(myId);
+        if (zona === 'centro') {
+            if (haySel && ay.centro[id] === 'ok') tomarCarta(id); else zoom();
+            return;
+        }
+        if (zona === 'act' && haySel && ay.act[id]) { activarCarta(id); return; }
+        if (ay.modoDescarte && j && cartasMano(j).indexOf(id) !== -1) {
+            preguntarSiNo('Descartar ' + MENORES[id].nombre + '?', function(si) { if (si) descartarVoluntario(id); });
+            return;
+        }
+        zoom();
+    }, zoom);
+    return el;
+}
+
+function crearMayorEl(n) {
+    var def = MAYORES[n];
+    var el = document.createElement('div');
+    el.className = 'carta mayor';
+    el.setAttribute('data-mayor', n);
+    el.innerHTML = '<div class="carta-nombre">' + escaparHtml(def.nombre) + '</div>' +
+        '<div class="carta-img"><img src="' + def.imagen + '" alt="' + escaparHtml(def.nombre) + '" onerror="cartaSinImagen(this)">' +
+        '<span class="palo-corner multi">' + iconosPalosMayor(n) + '</span><span class="hab-badge"></span></div>' +
+        '<div class="mayor-pie"></div>';
+    var zoom = function() { abrirZoomMayor(n); };
+    enlazarCarta(el, zoom, zoom);
+    return el;
+}
+function actualizarMayorEl(el, m, estado) {
+    el.className = 'carta mayor' + (m.inv ? ' invertido' : '') + (estado === 'bien' ? ' hab-activa' : (estado === 'mal' ? ' hab-perjuicio' : ''));
+    var badge = el.querySelector('.hab-badge');
+    badge.textContent = estado === 'bien' ? 'Habilidad activa' : (estado === 'mal' ? 'Perjuicio activo' : '');
+    badge.className = 'hab-badge' + (estado === 'mal' ? ' mal' : '') + (estado ? '' : ' oculto');
+    el.querySelector('.mayor-pie').textContent = (m.inv ? 'Invertido' : 'Normal') + ' \u00b7 ' + (m.inv ? '-' : '+') + pvMayor(m) + ' PV' + (m.prot ? ' \u00b7 Protegido' : '');
+}
+
+function actualizarClaseCarta(el, extra) { el.className = 'carta menor' + (extra ? ' ' + extra : ''); }
+
+// ===== MESA =====
+function renderizarMesa() {
+    var cont = document.getElementById('tablero');
+    if (!cont) return;
+    if (!partida.iniciada) {
+        cont.innerHTML = '<div class="tablero-vacio">El anfitrion debe presionar "Iniciar partida" para comenzar</div>';
+        cont.removeAttribute('data-sk');
+        return;
+    }
+    if (cont.getAttribute('data-sk') !== '1') {
+        cont.innerHTML = '<div class="mesa-info" id="mesaInfo"></div>' +
+            '<h4 class="mesa-titulo">Arcanos Mayores en mesa <small>(brillan si cumples su condicion: su habilidad es tuya)</small></h4><div class="fila-cartas" id="filaMayores"></div>' +
+            '<h4 class="mesa-titulo">Centro</h4><div class="fila-cartas" id="filaCentro"></div>';
+        cont.setAttribute('data-sk', '1');
+    }
+    var ay = calcularAyudas();
+    var sel = miDado(dadoSel), haySel = ay.activo && sel && dadoLibreConValor(sel) && sel.t !== 'd20';
+    var activos = {};
+    if (tengoProgreso()) pasivasActivas(myId).forEach(function(p) { activos[p.idx] = p.inv ? 'mal' : 'bien'; });
+
+    document.getElementById('mesaInfo').innerHTML = '<b>Ronda ' + partida.ronda + ' / ' + TOTAL_RONDAS + '</b> \u00b7 Vuelta ' + partida.vuelta + ' / ' + VUELTAS_POR_RONDA +
+        ' \u00b7 Mazo ' + partida.mazo.length + ' \u00b7 Descarte ' + partida.descarte.length + ' \u00b7 Banco de runas ' + partida.runasBanco.length;
+
+    sincronizarFila(document.getElementById('filaMayores'), partida.mayores.map(function(m, i) {
+        return { key: 'm' + m.n, crear: function() { return crearMayorEl(m.n); }, actualizar: function(el) { actualizarMayorEl(el, m, activos[i]); } };
+    }), 'Ninguno');
+
+    sincronizarFila(document.getElementById('filaCentro'), partida.centro.map(function(id) {
+        return { key: 'c' + id, crear: function() { return crearCartaMenorEl(id, 'centro'); }, actualizar: function(el) {
+            var clase = '';
+            if (ay.activo) {
+                if (ay.centro[id] === 'ok') clase = haySel ? 'resaltada' : 'resaltada-suave';
+                else if (ay.centro[id] === 'token') clase = 'resaltada-token';
+                else if (haySel) clase = 'no-elegible';
+            }
+            actualizarClaseCarta(el, clase);
+        } };
+    }), 'Vacio');
+}
+
+// ===== DADOS (figuras) =====
+function puntosPoligono(n, r, rotGrados) {
+    var pts = [];
+    for (var i = 0; i < n; i++) {
+        var a = (rotGrados + i * 360 / n - 90) * Math.PI / 180;
+        pts.push((30 + r * Math.cos(a)).toFixed(1) + ',' + (31 + r * Math.sin(a)).toFixed(1));
+    }
+    return pts.join(' ');
+}
+var FORMAS_DADO = {
+    d4: { n: 3, rot: 0, r: 29 }, d6: { n: 4, rot: 45, r: 27 }, d8: { n: 4, rot: 0, r: 29 },
+    d10: { n: 5, rot: 0, r: 28 }, d12: { n: 6, rot: 0, r: 28 }, d20: { n: 8, rot: 22.5, r: 28 }
+};
+function svgDado(t, texto) {
+    var f = FORMAS_DADO[t] || FORMAS_DADO.d6;
+    return '<svg viewBox="0 0 60 62" class="dado-svg"><polygon class="dado-forma" points="' + puntosPoligono(f.n, f.r, f.rot) + '"/>' +
+        '<text x="30" y="' + (t === 'd4' ? 42 : 37) + '" text-anchor="middle" class="dado-num">' + texto + '</text></svg>';
+}
+function htmlDado(d, trucoListo) {
+    var pend = d.v === null || d.v === undefined;
+    var bloq = partida.turno && partida.turno.bloqDado === d.id;
+    var cambiado = !pend && (d.mod || 0) !== 0;
+    var cls = 'dado' + (d.usado ? ' usado' : '') + (dadoSel === d.id ? ' sel' : '') + (d.personal ? ' personal' : '') + (d.temp ? ' temporal' : '') +
+        (bloq ? ' bloqueado' : '') + (pend ? ' pendiente' : '') + (cambiado ? ' mod' : '') + (d.personal && trucoListo ? ' truco-listo' : '');
+    return '<div class="' + cls + '" data-dado="' + d.id + '" title="' + d.t.toUpperCase() + (d.personal ? ' personal' : '') + (d.temp ? ' temporal' : '') + '">' +
+        svgDado(d.t, pend ? '?' : valorDado(d)) +
+        '<span class="dado-tipo">' + d.t.toUpperCase() + (d.personal ? ' \u00b7 P' : '') + (d.temp ? ' \u00b7 T' : '') + '</span></div>';
+}
+
+function textoAviso(ay) {
+    var j = J(myId), t = partida.turno;
+    var total = j.dados.length, listos = j.dados.filter(function(d) { return d.v !== null && d.v !== undefined; }).length;
+    if (!t.tirado) {
+        if (listos < total) return { txt: 'Tira tus dados en la vida real. Toca cada figura y elige el valor que sacaste (' + listos + '/' + total + ' listos).', alerta: false };
+        return { txt: 'Todos los dados tienen valor. Revisa y pulsa "Confirmar tirada".', alerta: false };
+    }
+    var partes = [], alerta = false;
+    if (ay.pendientes) partes.push('Tienes ' + ay.pendientes + ' dado(s) sin valor: tocalos e indica su resultado.');
+    var forz = Object.keys(ay.forzados).length;
+    if (ay.hayJugadas) partes.push('Toca un dado: se resaltan las cartas que puedes tomar (Centro) o activar (tu Activacion).');
+    else if (!ay.pendientes && j.dados.some(function(d) { return dadoLibreConValor(d) && d.t !== 'd20'; })) { partes.push('No hay jugadas posibles con tus dados.'); alerta = true; }
+    if (forz) { partes.push('Las cartas atenuadas se descartaran al terminar el turno por tus dados sobrantes.'); alerta = true; }
+    if (ay.modoDescarte) { partes.push('Debes descartar: toca una carta de tu mano para descartarla.'); alerta = true; }
+    var inf = infoTruco();
+    if (inf.listo) partes.push(inf.auto ? 'Tu D20 cumple la condicion de tu runa (' + RUNAS[inf.rune].nombre + ').' : 'Tu D20 puede usar el truco de ' + RUNAS[inf.rune].nombre + ': tocalo.');
+    if (!partes.length) partes.push(t.acciones > 0 ? 'Puedes terminar tu turno.' : 'No tienes cartas ni jugadas: puedes terminar tu turno.');
+    return { txt: partes.join(' '), alerta: alerta };
+}
+
+// ===== MI ZONA =====
+function renderizarMiZona() {
+    var cont = document.getElementById('my-hero-container');
+    var turnoEl = document.getElementById('turnoDisplay');
+    var movEl = document.getElementById('movimientoDisplay');
+    var zona = document.getElementById('miZona');
+    if (!cont || !zona) return;
+
+    var turnoId = turnoActualId();
+    if (turnoEl) {
+        turnoEl.className = 'turno-display' + (esMiTurno() ? ' mio' : '');
+        var rv = 'Ronda ' + partida.ronda + ' (vuelta ' + partida.vuelta + '/' + VUELTAS_POR_RONDA + ')';
+        if (partida.fin) turnoEl.textContent = 'Fin del juego \u00b7 ' + (partida.ganadores.length > 1 ? 'Empate: ' : 'Gana ') + partida.ganadores.map(nom).join(' y ');
+        else if (!partida.iniciada) turnoEl.textContent = 'Partida sin iniciar';
+        else if (esMiTurno()) turnoEl.textContent = rv + ' \u00b7 \u00a1Es tu turno!';
+        else turnoEl.textContent = rv + ' \u00b7 Turno de ' + nom(turnoId);
+    }
+
+    var j = J(myId);
+    var ay = calcularAyudas();
+    if (movEl) {
+        movEl.className = 'orden-nota';
+        if (!partida.iniciada || partida.fin || !esMiTurno() || !j) movEl.textContent = '';
+        else { var av = textoAviso(ay); movEl.textContent = fmtD(av.txt); if (av.alerta) movEl.className += ' alerta'; }
+    }
+    if (!j) {
+        cont.innerHTML = '<div class="empty-message">' + (partida.iniciada ? 'No participas en esta partida (entraste despues de repartir).' : 'Aun no hay partida') + '</div>';
+        zona.innerHTML = ''; zona.removeAttribute('data-sk');
+        return;
+    }
+    var inf = infoTruco();
+    var rn = RUNAS[j.runa];
+    cont.className = 'hero-panel';
+    cont.innerHTML =
+        (rn ? '<div class="mi-runa' + (inf.listo ? ' truco-listo' : '') + '" id="miRuna" title="Toca para ver la runa"><span class="runa-simbolo">' + rn.simbolo + '</span><span class="runa-nombre">' + rn.nombre + '</span></div>'
+            : '<div class="mi-runa sin-runa" id="miRuna" title="Sin runa"><span class="runa-simbolo">\u2205</span><span class="runa-nombre">Sin runa</span></div>') +
+        '<div class="mis-stats"><span class="stat"><b>' + j.pv + '</b> PV</span>' +
+        '<span class="stat"><b>' + j.reserva + '/' + j.reservaMax + '</b> D6 reserva</span>' +
+        '<span class="stat">Pool: ' + j.pool.join(' ').toUpperCase() + ' + D20</span></div>' +
+        '<div class="mis-stats">' + miniPalos(myId) + '</div>';
+    document.getElementById('miRuna').addEventListener('click', function() {
+        if (j.runa) abrirZoomRuna(j.runa);
+        else showNotice('Te quedaste sin Runa: no tienes sus beneficios pasivos. Para recuperar una saca un 20 natural en tu D20 personal (cara del dado, sin modificadores) o usa la Nueve de Copas.', 'Sin runa');
+    });
+
+    if (zona.getAttribute('data-sk') !== '1') {
+        zona.innerHTML = '<h4 class="mesa-titulo" id="tituloDados">Mis dados</h4><div class="fila-dados" id="filaDados"></div><div id="zonaPicker"></div>' +
+            '<h4 class="mesa-titulo" id="tituloAct">Activacion</h4><div class="fila-cartas" id="filaAct"></div>' +
+            '<h4 class="mesa-titulo" id="tituloSinc">Sincronia</h4><div class="fila-cartas" id="filaSinc"></div>';
+        zona.setAttribute('data-sk', '1');
+    }
+    var t = partida.turno, miTurno = esMiTurno() && t;
+    var d = miDado(dadoSel);
+    document.getElementById('tituloDados').innerHTML = 'Mis dados' + (miTurno ? ' <small>(toca una figura)</small>' : '');
+    var filaDados = document.getElementById('filaDados');
+    var htmlD = '';
+    if (!j.dados.length) htmlD = '<span class="vacio">Tus dados aparecen en tu turno.</span>';
+    j.dados.forEach(function(x) { htmlD += htmlDado(x, inf.listo); });
+    filaDados.innerHTML = htmlD;
+
+    var h = '';
+    if (miTurno) {
+        if (d && !d.usado) {
+            var pendiente = d.v === null || d.v === undefined;
+            var editable = !t.tirado || pendiente;
+            if (editable) {
+                h += '<div class="picker"><div class="picker-titulo">Que salio en tu ' + d.t.toUpperCase() + (d.personal ? ' personal' : '') + (d.temp ? ' temporal' : '') + '?</div><div class="picker-valores">';
+                for (var n = 1; n <= carasDe(d.t); n++) h += '<button type="button" class="picker-btn' + (d.v === n ? ' sel' : '') + '" data-val="' + n + '">' + n + '</button>';
+                h += '</div></div>';
+            } else if (d.t === 'd20') {
+                h += '<div class="mod-dado"><span>D20 = <b>' + valorDado(d) + '</b> \u00b7 solo sirve para el truco de tu runa.</span>' +
+                    (inf.listo && !inf.auto ? '<button class="modal-btn btn-primary" id="btnTruco">Usar truco: ' + escaparHtml(inf.texto) + '</button>' :
+                        '<span class="vacio">' + escaparHtml(inf.listo ? 'Tu D20 cumple la condicion: ' + inf.texto : (inf.motivo || '')) + '</span>') + '</div>';
+            } else {
+                h += '<div class="mod-dado"><span>' + d.t.toUpperCase() + ' = <b>' + valorDado(d) + '</b></span>' +
+                    '<button class="modal-btn btn-outline" data-mod="-1">\u22121 (gasta D6)</button><button class="modal-btn btn-outline" data-mod="1">+1 (gasta D6)</button></div>';
+            }
+        } else if (!t.tirado && todosConValor(j)) {
+            h += '<div class="mod-dado"><button class="modal-btn btn-primary" id="btnConfirmarInline">Confirmar tirada</button></div>';
+        }
+    }
+    var picker = document.getElementById('zonaPicker');
+    picker.innerHTML = h;
+
+    Array.prototype.forEach.call(filaDados.querySelectorAll('[data-dado]'), function(el) {
+        el.addEventListener('click', function() {
+            if (!esMiTurno() || !partida.iniciada || partida.fin) return;
+            var id = parseInt(el.getAttribute('data-dado'), 10), dd = miDado(id);
+            if (!dd || dd.usado) return;
+            dadoSel = (dadoSel === id) ? null : id;
+            actualizarUI();
+        });
+    });
+    Array.prototype.forEach.call(picker.querySelectorAll('[data-val]'), function(el) {
+        el.addEventListener('click', function() {
+            var id = dadoSel;
+            dadoSel = null;
+            fijarValorDado(id, parseInt(el.getAttribute('data-val'), 10));
+        });
+    });
+    Array.prototype.forEach.call(picker.querySelectorAll('[data-mod]'), function(el) {
+        el.addEventListener('click', function() { modificarDado(dadoSel, parseInt(el.getAttribute('data-mod'), 10)); });
+    });
+    var inline = document.getElementById('btnConfirmarInline');
+    if (inline) inline.addEventListener('click', confirmarTirada);
+    var bt = document.getElementById('btnTruco');
+    if (bt) bt.addEventListener('click', usarTruco);
+
+    document.getElementById('tituloAct').textContent = 'Activacion (' + j.act.length + '/' + MAX_ACTIVACION + ')';
+    document.getElementById('tituloSinc').textContent = 'Sincronia (' + j.sinc.length + ')';
+    var haySel = ay.activo && d && dadoLibreConValor(d) && d.t !== 'd20';
+    var claseMia = function(id, enAct) {
+        var c = '';
+        var usada = t && t.pid === myId && (t.activadasIds || []).indexOf(id) !== -1;
+        if (usada) c += ' usada';
+        if (ay.activo) {
+            if (ay.forzados[id] !== undefined) c += ' descarte-prev';
+            else if (ay.modoDescarte) c += ' elegible-descarte';
+            else if (enAct && ay.act[id] === 'ok') c += haySel ? ' resaltada' : ' resaltada-suave';
+            else if (enAct && ay.act[id] === 'token') c += ' resaltada-token';
+            else if (enAct && haySel) c += ' no-elegible';
+        }
+        return c.trim();
+    };
+    sincronizarFila(document.getElementById('filaAct'), j.act.map(function(id) {
+        return { key: 'a' + id, crear: function() { return crearCartaMenorEl(id, 'act'); }, actualizar: function(el) { actualizarClaseCarta(el, claseMia(id, true)); } };
+    }), 'Vacia');
+    sincronizarFila(document.getElementById('filaSinc'), j.sinc.map(function(id) {
+        return { key: 's' + id, crear: function() { return crearCartaMenorEl(id, 'sinc'); }, actualizar: function(el) { actualizarClaseCarta(el, claseMia(id, false)); } };
+    }), 'Vacia');
+}
+
+// ===== REGISTRO =====
+function renderRegistro() {
+    var el = document.getElementById('registroList');
+    if (!el) return;
+    var items = partida.registro.slice(-60).reverse();
+    el.innerHTML = items.length ? items.map(function(t) { return '<div class="registro-item">' + escaparHtml(fmtD(t)) + '</div>'; }).join('') :
+        '<div class="registro-item">Sin eventos todavia.</div>';
+}
+
+// ===== FIN DE LA PARTIDA =====
+var finMostrado = null;
+function sincronizarFinPartida() {
+    if (!partida.fin) { finMostrado = null; return; }
+    var clave = partida.version;
+    if (finMostrado === clave) return;
+    finMostrado = clave;
+    var ranking = partida.orden.slice().sort(function(a, b) { return J(b).pv - J(a).pv; });
+    var txt = ranking.map(function(id, i) { return (i + 1) + '. ' + nom(id) + ' \u2014 ' + J(id).pv + ' PV'; }).join('\n');
+    showNotice((partida.ganadores.length > 1 ? 'Empate entre ' : 'Gana ') + partida.ganadores.map(nom).join(' y ') + '\n\n' + txt, 'Fin de la partida');
+}
+window.renderizarMesa = renderizarMesa;
+window.renderizarMiZona = renderizarMiZona;
+window.renderRegistro = renderRegistro;
+window.sincronizarFinPartida = sincronizarFinPartida;
+window.htmlCartaMenorEstatica = htmlCartaMenorEstatica;
