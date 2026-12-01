@@ -22,14 +22,17 @@ function abrirZoomMenor(id, contexto) {
     if (contexto === 'mia') {
         var j = J(myId), enAct = j && j.act.indexOf(id) !== -1;
         var pm = puedoMover(id);
-        if (pm.ok) botones += '<button class="modal-btn btn-secondary" id="zMover">Mover a ' + (enAct ? 'Sincronia' : 'Activacion') + (pm.tipo === 'reaccion' ? ' (reaccion)' : '') + '</button>';
-        // Solo se puede descartar cuando estas obligado (sin jugadas y sin descartes forzados por dados)
-        if (enMiTurno && calcularAyudas().modoDescarte) botones += '<button class="modal-btn btn-danger" id="zDescartar">Descartar</button>';
+        if (pm.ok) botones += '<button class="modal-btn btn-secondary" id="zMover">Mover a ' + (enAct ? 'Sincronia' : 'Activacion') + (!enAct && j.act.length >= limiteActivacionJ(j) ? ' (intercambiar)' : '') + '</button>';
+        // Descartar solo cuando es un descarte a eleccion (sin jugadas ni condicion de descarte)
+        var ayZ = enMiTurno ? calcularAyudas() : null;
+        if (ayZ && ayZ.puedeSinc && !enAct) botones += '<button class="modal-btn btn-danger" id="zDescSinc">Descartar de Sincronia</button>';
+        if (enMiTurno && calcularAyudas().libre) botones += '<button class="modal-btn btn-danger" id="zDescartar">Descartar</button>';
     }
     abrirModalZoom(h + (botones ? '<div class="zoom-acciones">' + botones + '</div>' : '') + '<button class="modal-btn btn-outline" id="zCerrar">Cerrar</button>');
     on('zTomar', function() { tomarCarta(id); });
     on('zMover', function() { moverCarta(id); });
-    on('zDescartar', function() { descartarVoluntario(id); });
+    on('zDescartar', function() { descartarLibre(id); });
+    on('zDescSinc', function() { descartarSinc(id); });
     on('zCerrar', cerrarZoom);
 }
 
@@ -59,11 +62,8 @@ function abrirZoomRuna(n) {
     var inf = (tengoProgreso() && J(myId).runa === n) ? infoTruco() : null;
     var h = '<div class="runa-grande">' + r.simbolo + '</div><div class="zoom-nombre">' + escaparHtml(r.nombre) + ' <small>' + r.grupo + '</small></div>' +
         '<div class="zoom-stats"><span>Pasivo:</span> ' + escaparHtml(r.pasivo) + '</div>' +
-        '<div class="zoom-stats ' + (inf && inf.listo ? 'hab-activa' : '') + '"><span>Truco del D20 (1/turno):</span> ' + escaparHtml(r.truco) + '</div>';
-    var botones = '';
-    if (inf && inf.listo && !inf.auto) botones = '<div class="zoom-acciones"><button class="modal-btn btn-primary" id="zTruco">Usar truco del D20</button></div>';
-    abrirModalZoom(h + botones + '<button class="modal-btn btn-outline" id="zCerrar">Cerrar</button>');
-    on('zTruco', usarTruco);
+        '<div class="zoom-stats ' + (inf && inf.listo ? 'hab-activa' : '') + '"><span>Potenciar con el D20 (1/turno, ' + reqD20Texto(n) + '):</span> ' + escaparHtml(r.truco) + '</div>';
+    abrirModalZoom(h + '<button class="modal-btn btn-outline" id="zCerrar">Cerrar</button>');
     on('zCerrar', cerrarZoom);
 }
 
@@ -72,7 +72,7 @@ function abrirZoomJugador(pid) {
     if (!j) return;
     var rn = RUNAS[j.runa] || { simbolo: '\u2205', nombre: 'Sin runa', pasivo: 'Este jugador no tiene Runa.' };
     var h = '<div class="runa-grande">' + rn.simbolo + '</div><div class="zoom-nombre">' + escaparHtml(nom(pid)) + ' <small>' + rn.nombre + '</small></div>' +
-        '<div class="zoom-stats"><span>' + j.pv + ' PV</span> \u00b7 D6 reserva ' + j.reserva + '/' + j.reservaMax + ' \u00b7 Pool ' + j.pool.join(' ').toUpperCase() + ' + D20</div>' +
+        '<div class="zoom-stats"><span>' + j.pv + ' PV</span> \u00b7 D6r ' + j.reserva + '/' + j.reservaMax + ' \u00b7 Pool ' + j.pool.join(' ').toUpperCase() + ' + D20</div>' +
         '<div class="zoom-stats">' + miniPalos(pid) + ' \u00b7 Activacion ' + j.act.length + ' \u00b7 Sincronia ' + j.sinc.length + '</div>' +
         '<div class="zoom-stats"><span>Runa:</span> ' + escaparHtml(rn.pasivo) + '</div>';
     h += '<div class="zoom-stats"><span>Activacion</span></div><div class="fila-cartas peq">' + (j.act.map(function(id) { return htmlCartaMenorEstatica(id, 'otro'); }).join('') || '<span class="vacio">Vacia</span>') + '</div>';

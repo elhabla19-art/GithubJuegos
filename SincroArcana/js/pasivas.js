@@ -102,6 +102,32 @@ function paloAutomatico(pid) {
     });
     return mejor;
 }
+
+// ----- Limite de Activacion (base 3; Wyrd 4; Berkana +1 por ronda; Jara sin limite; cartas y Mayores lo modifican) -----
+function limiteActivacionJ(j) {
+    var pid = j.id;
+    if (j.runa === RUNA_JARA) return 99;
+    var base = (j.runa === RUNA_WYRD ? 4 : MAX_ACTIVACION) + (j.runa === RUNA_BERKANA ? (j.berkana || 0) : 0);
+    var bonus = j.limExtra || 0;
+    if (tienePasiva(pid, 0, false)) bonus += 1;     // El Loco
+    if (tienePasiva(pid, 20, false)) bonus += 2;    // El Juicio
+    var l = Math.max(base, Math.min(5, base + bonus));
+    if (tienePasiva(pid, 0, true)) l = Math.max(2, l - 1);
+    if (tienePasiva(pid, 20, true)) l = Math.max(1, l - 2);
+    return l + (j.limRonda || 0);
+}
+function limiteActivacion(pid) { return limiteActivacionJ(J(pid)); }
+// Si el limite baja, las cartas sobrantes de Activacion pasan a Sincronia
+function normalizarActivacion(pid) {
+    var j = J(pid), lim = limiteActivacionJ(j);
+    while (j.act.length > lim) {
+        var c = j.act.pop();
+        j.sinc.push(c);
+        logReg(nom(pid) + ': ' + MENORES[c].nombre + ' pasa a Sincronia (limite de Activacion ' + lim + ').');
+    }
+}
+window.limiteActivacion = limiteActivacion; window.limiteActivacionJ = limiteActivacionJ; window.normalizarActivacion = normalizarActivacion;
+
 function hookInicioRonda() {
     partida.orden.forEach(function(pid) {
         var j = J(pid);
@@ -109,11 +135,12 @@ function hookInicioRonda() {
         j.habCache = {};
         j.paloAnulado = null;
         j.palosExtra = {};
+        if (j.runa === RUNA_BERKANA) { j.berkana = (j.berkana || 0) + 1; logReg(nom(pid) + ': Berkana suma +1 espacio de Activacion.'); }
         var act = pasivasActivas(pid);
         var tiene = function(n, inv) { return act.some(function(p) { return p.n === n && !!p.inv === !!inv; }); };
 
-        if (tiene(3, false)) { j.reserva = Math.min(j.reservaMax, j.reserva + 1); logReg(nom(pid) + ': La Emperatriz da +1 d6.'); }
-        if (tiene(14, false)) { j.reserva = Math.min(j.reservaMax, j.reserva + 1); logReg(nom(pid) + ': La Templanza da +1 d6.'); }
+        if (tiene(3, false)) { j.reserva = Math.min(j.reservaMax, j.reserva + 1); logReg(nom(pid) + ': La Emperatriz da +1 D6r.'); }
+        if (tiene(14, false)) { j.reserva = Math.min(j.reservaMax, j.reserva + 1); logReg(nom(pid) + ': La Templanza da +1 D6r.'); }
         if (tiene(19, false)) { cambiarPv(pid, 1); logReg(nom(pid) + ': El Sol da +1 PV.'); }
         if (tiene(5, false) && partida.descarte.length) {
             var c = azar(partida.descarte);
@@ -121,24 +148,43 @@ function hookInicioRonda() {
             j.sinc.push(c);
             logReg(nom(pid) + ': El Hierofante recupera ' + MENORES[c].nombre + ' del descarte.');
         }
-        if (tiene(21, false) || j.runa === RUNA_WYRD) {
+        if (tiene(21, false)) {
             var p = paloAutomatico(pid);
-            j.palosExtra[p] = (j.palosExtra[p] || 0) + (tiene(21, false) && j.runa === RUNA_WYRD ? 2 : 1);
-            logReg(nom(pid) + ' cuenta 1 carta extra de ' + PALOS[p].nombre + ' esta ronda.');
+            j.palosExtra[p] = (j.palosExtra[p] || 0) + 1;
+            logReg(nom(pid) + ' cuenta 1 carta extra de ' + PALOS[p].nombre + ' esta ronda (El Mundo).');
         }
         if (j.runa === RUNA_PERTH && partida.centro.length) {
             var cc = partida.centro.shift();
-            j.sinc.push(cc);
+            colocarCarta(j, cc, null);
             reponerCentro();
             logReg(nom(pid) + ': Perth recupera ' + MENORES[cc].nombre + ' del Centro.');
         }
-        // Perjuicios
-        if (tiene(1, true)) {
-            var i6 = j.pool.indexOf('d6');
-            if (i6 !== -1) { j.pool[i6] = 'd4'; logReg(nom(pid) + ': El Mago invertido reduce un d6 a d4.'); }
+        if (j.runa === RUNA_INGWAZ) {
+            var rb = robarAMano(pid, 1);
+            if (rb.length) logReg(nom(pid) + ': Ingwaz roba 1 carta adicional del mazo.');
         }
-        if (tiene(3, true)) { j.reserva = Math.max(0, j.reserva - 1); logReg(nom(pid) + ': La Emperatriz invertida quita 1 d6.'); }
-        if (tiene(14, true)) { j.reserva = Math.max(0, j.reserva - 1); logReg(nom(pid) + ': La Templanza invertida quita 1 d6.'); }
+        // La Rueda: mejora / empeora 1 dado del pool hasta fin de ronda
+        if (tiene(10, false)) {
+            var mejor = -1;
+            j.pool.forEach(function(t, i) { if (carasDe(t) < 12 && (mejor === -1 || carasDe(t) < carasDe(j.pool[mejor]))) mejor = i; });
+            if (mejor !== -1) {
+                var de = j.pool[mejor], a2 = 'd' + siguienteTamano(carasDe(de));
+                j.pool[mejor] = a2; j.poolTemp.push({ idx: mejor, de: de, a: a2 });
+                logReg(nom(pid) + ': La Rueda mejora un ' + de.toUpperCase() + ' a ' + a2.toUpperCase() + ' hasta fin de ronda.');
+            }
+        }
+        if (tiene(10, true)) {
+            var peor = -1;
+            j.pool.forEach(function(t, i) { if (carasDe(t) > 4 && (peor === -1 || carasDe(t) > carasDe(j.pool[peor]))) peor = i; });
+            if (peor !== -1) {
+                var de2 = j.pool[peor], idx = ESCALA_DADOS.indexOf(carasDe(de2)), a3 = 'd' + ESCALA_DADOS[Math.max(0, idx - 1)];
+                j.pool[peor] = a3; j.poolTemp.push({ idx: peor, de: de2, a: a3 });
+                logReg(nom(pid) + ': La Rueda invertida empeora un ' + de2.toUpperCase() + ' a ' + a3.toUpperCase() + ' hasta fin de ronda.');
+            }
+        }
+        // Perjuicios
+        if (tiene(3, true)) { j.reserva = Math.max(0, j.reserva - 1); logReg(nom(pid) + ': La Emperatriz invertida quita 1 D6r.'); }
+        if (tiene(14, true)) { j.reserva = Math.max(0, j.reserva - 1); logReg(nom(pid) + ': La Templanza invertida quita 1 D6r.'); }
         if (tiene(19, true)) { cambiarPv(pid, -1); logReg(nom(pid) + ': El Sol invertido quita 1 PV.'); }
         if (tiene(5, true) && j.sinc.length) {
             var d = azar(j.sinc);
@@ -154,6 +200,7 @@ function hookInicioRonda() {
             j.paloAnulado = azar(LISTA_PALOS);
             logReg(nom(pid) + ': El Mundo invertido anula ' + PALOS[j.paloAnulado].nombre + ' esta ronda.');
         }
+        normalizarActivacion(pid);
     });
     // La proteccion de Dagaz dura hasta aqui (el reparto de perjuicios del inicio de ronda)
     partida.mayores.forEach(function(m) { m.prot = false; });
@@ -162,23 +209,28 @@ function hookInicioRonda() {
 // ----- Inicio de turno -----
 function hookInicioTurno(pid) {
     var j = J(pid), t = partida.turno;
+    normalizarActivacion(pid);
     var act = pasivasActivas(pid);
     var tiene = function(n, inv) { return act.some(function(p) { return p.n === n && !!p.inv === !!inv; }); };
     var rivales = rivalesDe(pid);
     var rival = azar(rivales);
 
-    if (tiene(0, false)) t.movLibre = true;
+    if (tiene(1, false)) { nuevoDado(j, 'd8', { temp: true }); logReg(nom(pid) + ': El Mago anade un D8 temporal (tiralo e indica su resultado).'); }
     if (tiene(4, false) && rival) { var r4 = azar(cartasMano(J(rival))); if (r4) descartarDeRival(pid, rival, r4); }
     if (tiene(13, false) && rival) { var r13 = azar(cartasMano(J(rival))); if (r13) descartarDeRival(pid, rival, r13); }
     if (tiene(16, false) && rival) { var r16 = azar(J(rival).act); if (r16) descartarDeRival(pid, rival, r16); }
     if (tiene(9, false) && j.act.length <= 3) { robarAMano(pid, 1); logReg(nom(pid) + ': El Ermitano roba 1 carta extra.'); }
-    if (tiene(20, false)) { robarAMano(pid, 1); logReg(nom(pid) + ': El Juicio roba 1 carta extra.'); }
     if (tiene(15, false) && rival && J(rival).reserva > 0) {
         J(rival).reserva--; j.reserva = Math.min(j.reservaMax, j.reserva + 1);
-        logReg(nom(pid) + ' roba 1 d6 de reserva a ' + nom(rival) + ' (El Diablo).');
+        j.ronda.robaDado = true;
+        logReg(nom(pid) + ' roba 1 D6r de la reserva de ' + nom(rival) + ' (El Diablo).');
     }
     // Perjuicios
-    if (tiene(0, true)) { var a0 = azar(j.act); if (a0) { descartarCarta(pid, a0, 'forzado'); logReg(nom(pid) + ': El Loco invertido descarta ' + MENORES[a0].nombre + '.'); } }
+    if (tiene(1, true)) {
+        var grandes = j.dados.filter(function(d) { return !d.personal && !d.res && carasDe(d.t) > 4; });
+        grandes.sort(function(a, b) { return carasDe(b.t) - carasDe(a.t); });
+        if (grandes[0]) { logReg(nom(pid) + ': El Mago invertido reduce un ' + grandes[0].t.toUpperCase() + ' a D4 este turno.'); grandes[0].t = 'd4'; }
+    }
     if (tiene(13, true) || tiene(16, true)) {
         var a13 = azar(j.act);
         if (a13) { descartarCarta(pid, a13, 'forzado'); logReg(nom(pid) + ' descarta ' + MENORES[a13].nombre + ' por un perjuicio de Mayor.'); }
@@ -193,43 +245,41 @@ function hookInicioTurno(pid) {
     }
     if (tiene(15, true) && rival && j.reserva > 0) {
         j.reserva--; J(rival).reserva = Math.min(J(rival).reservaMax, J(rival).reserva + 1);
-        logReg(nom(rival) + ' roba 1 d6 de reserva a ' + nom(pid) + ' (El Diablo invertido).');
+        J(rival).ronda.robaDado = true;
+        logReg(nom(rival) + ' roba 1 D6r de la reserva de ' + nom(pid) + ' (El Diablo invertido).');
     }
     if (tiene(17, true)) {
         var top = robarMazoCarta();
         if (top) { partida.descarte.push(top); logReg(nom(pid) + ': La Estrella invertida descarta ' + MENORES[top].nombre + ' del mazo.'); }
     }
     if (tiene(11, true)) t.bloqCarta = azar(j.act);
+    sincronizarDadosReserva(j);   // la reserva pudo cambiar (El Diablo)
 }
 
 // ----- Despues de tirar los dados -----
 function hookPostTirada(pid) {
     var j = J(pid), t = partida.turno, act = pasivasActivas(pid);
     var tiene = function(n, inv) { return act.some(function(p) { return p.n === n && !!p.inv === !!inv; }); };
-    var normales = function() { return j.dados.filter(function(d) { return !d.personal && d.v !== null && d.v !== undefined; }); };
+    var normales = function() { return j.dados.filter(function(d) { return !d.personal && !d.res && d.v !== null && d.v !== undefined; }); };
 
-    if (tiene(7, false)) { nuevoDado(j, 'd6', { temp: true }); logReg(nom(pid) + ': El Carro agrega un d6 temporal (tiralo e indica su resultado).'); }
-    if (j.runa === RUNA_EHWAZ || (j.runa === RUNA_MANNAZ && !j.ronda.extra)) { if (j.runa === RUNA_MANNAZ) j.ronda.extra = true; nuevoDado(j, 'd6', { temp: true }); logReg(nom(pid) + ': ' + RUNAS[j.runa].nombre + ' agrega un d6 temporal.'); }
+    if (tiene(7, false)) { nuevoDado(j, 'd6', { temp: true }); logReg(nom(pid) + ': El Carro agrega un D6 temporal (tiralo e indica su resultado).'); }
+    if (j.runa === RUNA_EHWAZ || (j.runa === RUNA_MANNAZ && !j.ronda.extra)) { if (j.runa === RUNA_MANNAZ) j.ronda.extra = true; nuevoDado(j, 'd6', { temp: true }); logReg(nom(pid) + ': ' + RUNAS[j.runa].nombre + ' agrega un D6 temporal.'); }
 
-    if (tiene(10, true)) {
-        var d10 = azar(normales());
-        if (d10) { d10.v = null; d10.mod = 0; logReg(nom(pid) + ': La Rueda invertida obliga a relanzar un ' + d10.t + ' (indica su nuevo resultado).'); }
-    }
     if (tiene(8, true)) {
         var d8 = azar(normales());
-        if (d8) { d8.mod = (d8.mod || 0) - 1; logReg(nom(pid) + ': La Justicia invertida reduce un ' + d8.t + ' en 1.'); }
+        if (d8) { d8.mod = (d8.mod || 0) - 1; logReg(nom(pid) + ': La Justicia invertida reduce un ' + d8.t.toUpperCase() + ' en 1.'); }
     }
     if (tiene(7, true)) {
         var bajos = normales().filter(function(d) { return !d.temp; });
         bajos.sort(function(a, b) { return valorDado(a) - valorDado(b); });
         if (bajos[0]) {
             j.dados.splice(j.dados.indexOf(bajos[0]), 1);
-            logReg(nom(pid) + ': El Carro invertido pierde el dado mas bajo (' + bajos[0].t + ' = ' + valorDado(bajos[0]) + ').');
+            logReg(nom(pid) + ': El Carro invertido pierde el dado mas bajo (' + bajos[0].t.toUpperCase() + ' = ' + valorDado(bajos[0]) + ').');
         }
     }
     if (tiene(6, true)) {
         var d6 = azar(normales());
-        if (d6) { t.bloqDado = d6.id; logReg(nom(pid) + ': Los Enamorados invertidos bloquean un ' + d6.t + ' este turno.'); }
+        if (d6) { t.bloqDado = d6.id; logReg(nom(pid) + ': Los Enamorados invertidos bloquean un ' + d6.t.toUpperCase() + ' este turno.'); }
     }
     var d20 = j.dados.filter(function(d) { return d.personal; })[0];
     if (j.runa === RUNA_LAGUZ && d20 && d20.v === 1) {
@@ -254,6 +304,7 @@ function evaluarUso(pid, d, cartaId, modo) {
     if (!t || !t.tirado) return { ok: false, motivo: 'Primero tira los dados.' };
     if (d.usado) return { ok: false, motivo: 'Ese dado ya se uso.' };
     if (d.v === null || d.v === undefined) return { ok: false, motivo: 'Primero indica el resultado de ese dado.' };
+    if (d.res) return { ok: false, motivo: 'Los D6r solo sirven para sumar o restar a otro dado.' };
     if (t.bloqDado === d.id) return { ok: false, motivo: 'Ese dado esta bloqueado este turno.' };
     var v = valorDado(d);
     if (modo === 'toma') {
@@ -267,7 +318,6 @@ function evaluarUso(pid, d, cartaId, modo) {
     if (d.t === 'd20') return { ok: false, motivo: 'El D20 personal solo se usa para el truco de tu runa.' };
     if (d.restr === 'act' && modo === 'toma') return { ok: false, motivo: 'Este dado solo puede activar cartas (Ansuz).' };
     var tam = carasDe(d.t);
-    if (tienePasiva(pid, 1, false) && tam === 4) tam = 6;
     if (tam <= c.umbral) return { ok: true };
     if (j.runa === RUNA_THURISAZ && c.umbral <= 6) return { ok: true };
     if (modo === 'act' && tienePasiva(pid, 11, false) && !t.ignorar) return { ok: false, motivo: 'El dado es demasiado grande para el Umbral (d' + c.umbral + ').', token: 'm11' };

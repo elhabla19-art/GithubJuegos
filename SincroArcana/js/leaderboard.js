@@ -52,7 +52,7 @@ function renderLeaderboard() {
 
         var nomRuna = j && j.runa ? RUNAS[j.runa].nombre : 'Sin runa';
         var avatar = j ? '<span class="pc-runa" title="' + escaparHtml(nomRuna) + '">' + (j.runa ? RUNAS[j.runa].simbolo : '\u2205') + '</span>' : '<span class="pc-runa pc-runa-vacio">?</span>';
-        var sub = j ? (nomRuna + ' \u00b7 Act ' + j.act.length + ' \u00b7 Sinc ' + j.sinc.length + ' \u00b7 d6 ' + j.reserva + ' \u00b7 ' + miniPalos(pid)) : 'Sin partida';
+        var sub = j ? (nomRuna + ' \u00b7 Act ' + j.act.length + ' \u00b7 Sinc ' + j.sinc.length + ' \u00b7 D6r ' + j.reserva + ' \u00b7 ' + miniPalos(pid)) : 'Sin partida';
 
         card.innerHTML =
             '<div class="player-card-header">' +

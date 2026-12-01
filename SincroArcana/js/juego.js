@@ -36,6 +36,7 @@ function nuevoEstadoRonda() {
 }
 function nuevoTurno(pid) {
     return { pid: pid, tirado: false, acciones: 0, forzados: 0, ignorar: false, ajuste: false, relanzo: false,
+        jugadas: 0, descartes: 0, descAct: 0, descSinc: 0, faseDesc: false, descLibre: false,
         movLibre: false, bloqCarta: null, bloqDado: null, armado: null, m12: false, m17: false, uruz: false,
         runaPoder: false, truco: false, sinc: false, m18: false };
 }
@@ -55,6 +56,9 @@ function aplicarPartida(p) {
         if (!j.palosExtra) j.palosExtra = {};
         if (!j.habCache) j.habCache = {};
         if (!j.ronda) j.ronda = nuevoEstadoRonda();
+        j.id = pid;
+        ['reservaTemp', 'limExtra', 'limRonda', 'berkana'].forEach(function(k) { if (typeof j[k] !== 'number') j[k] = 0; });
+        if (!j.poolTemp) j.poolTemp = [];
     }
     gameStarted = !!partida.iniciada;
 }
@@ -87,8 +91,8 @@ function esMio(pid) { return pid === myId; }
 
 function valorDado(d) {
     if (d.v === null || d.v === undefined) return 0;   // dado aun sin resultado
-    var c = carasDe(d.t);
-    return Math.max(1, Math.min(c, d.v + (d.mod || 0)));
+    var v = Math.max(1, d.v + (d.mod || 0));
+    return d.t === 'd20' ? Math.min(20, v) : v;
 }
 
 // Cuenta de palos en el tablero (Activacion + Sincronia) con extras y anulaciones
@@ -119,8 +123,9 @@ function reponerCentro() {
 }
 // Coloca una carta en la mano: zona 'act' | 'sinc' | null (preferida por palo). Activacion maximo 3.
 function colocarCarta(j, id, zona) {
-    var z = zona || ZONA_PREFERIDA[MENORES[id].palo];
-    if (z === 'act' && j.act.length >= MAX_ACTIVACION) z = 'sinc';
+    // Regla: primero se llena la Activacion (max. 3) y el resto va a Sincronia
+    var z = zona || 'act';
+    if (z === 'act' && j.act.length >= limiteActivacionJ(j)) z = 'sinc';
     if (z === 'act') j.act.push(id); else j.sinc.push(id);
     return z;
 }
@@ -175,7 +180,7 @@ function pedirD6Orientacion(titulo, cb) {
     // Solo los 6 numeros: la carta toma la orientacion que salga (1-3 Invertido, 4-6 Normal)
     var ops = [];
     for (var i = 1; i <= 6; i++) ops.push({ valor: i, texto: String(i) });
-    elegirOpcion('D6 de orientacion del Arcano Mayor. Que salio?', ops, function(v) { cb(v === null ? null : v); }, true, true);
+    elegirOpcion('D6 de orientacion del Arcano Mayor. Que salio?', ops, function(v) { cb(v === null ? null : v); }, true, 3);
 }
 window.pedirD6Orientacion = pedirD6Orientacion;
 
@@ -192,13 +197,14 @@ function construirPartida(ids, d6Inicial) {
 
     p.orden.forEach(function(pid, i) {
         var j = {
-            pv: 0, runa: runas[i], runaInicial: runas[i], act: [], sinc: [], pool: POOL_INICIAL.slice(), dados: [],
-            reserva: 3, reservaMax: 3, palosExtra: {}, paloAnulado: null, habCache: {}, ronda: nuevoEstadoRonda()
+            id: pid, pv: 0, runa: runas[i], runaInicial: runas[i], act: [], sinc: [], pool: POOL_INICIAL.slice(), dados: [],
+            reserva: 3, reservaMax: 3, reservaTemp: 0, limExtra: 0, limRonda: 0, berkana: 0, poolTemp: [], runaProt: false,
+            palosExtra: {}, paloAnulado: null, habCache: {}, ronda: nuevoEstadoRonda()
         };
         partida.jugadores[pid] = j;
         for (var k = 0; k < CARTAS_INICIALES; k++) {
             var c = robarMazoCarta();
-            if (c) { if (j.act.length < MAX_ACTIVACION) j.act.push(c); else j.sinc.push(c); }
+            if (c) { colocarCarta(j, c, null); }
         }
     });
     reponerCentro();
@@ -257,6 +263,7 @@ function iniciarTurno(pid) {
     j.dados = [];
     j.pool.forEach(function(tp) { nuevoDado(j, tp); });
     nuevoDado(j, 'd20', { personal: true });
+    sincronizarDadosReserva(j);
     if (typeof hookInicioTurno === 'function') hookInicioTurno(pid);
 }
 
@@ -268,6 +275,23 @@ function nuevoDado(j, tipo, extra) {
     j.dados.push(d);
     return d;
 }
+
+// Dados de reserva D6r: se tiran despues de los demas y sirven para sumar o restar a otro dado
+function sincronizarDadosReserva(j) {
+    var total = (j.reserva || 0) + (j.reservaTemp || 0);
+    var res = j.dados.filter(function(d) { return d.res && !d.usado; });
+    while (res.length < total) {
+        var temp = res.filter(function(d) { return d.temp; }).length < (j.reservaTemp || 0);
+        res.push(nuevoDado(j, 'd6', { res: true, temp: temp }));
+    }
+    while (res.length > total) {
+        var pend = res.filter(function(d) { return d.v === null; });
+        var quitar = (pend.length ? pend : res).slice(-1)[0];
+        j.dados.splice(j.dados.indexOf(quitar), 1);
+        res.splice(res.indexOf(quitar), 1);
+    }
+}
+window.sincronizarDadosReserva = sincronizarDadosReserva;
 
 function dadosPendientes(j) { return j.dados.filter(function(d) { return !d.usado && (d.v === null || d.v === undefined); }); }
 function todosConValor(j) { return j.dados.length > 0 && j.dados.every(function(d) { return d.v !== null && d.v !== undefined; }); }
@@ -316,46 +340,82 @@ function confirmarTirada() {
 window.confirmarTirada = confirmarTirada;
 window.tirarDados = confirmarTirada;   // compatibilidad
 
-// Gasta 1 d6 de reserva para modificar un dado (+1 / -1; maximo 2 por dado, 3 con Fehu)
-function modificarDado(dadoId, delta) {
+// Gasta 1 D6r para sumar o restar su valor al resultado de otro dado (maximo 2 D6r por dado, 3 con Fehu)
+function usarD6r(dadoId, resId, signo) {
     if (!esMiTurno() || !partida.turno.tirado) return;
-    var j = J(myId), d = null;
-    j.dados.forEach(function(x) { if (x.id === dadoId) d = x; });
-    if (!d || d.usado) return;
-    if (d.personal) { showNotice('El d20 personal no se modifica con d6 de reserva.'); return; }
+    var j = J(myId), d = null, r = null;
+    j.dados.forEach(function(x) { if (x.id === dadoId) d = x; if (x.id === resId) r = x; });
+    if (!d || !r || d.usado || r.usado || !r.res || d.res) return;
+    if (d.v === null || r.v === null) { showNotice('Indica primero el resultado de esos dados.'); return; }
+    if (d.t === 'd20') { showNotice('El D20 personal no se modifica con D6r.'); return; }
     var limite = (j.runa === RUNA_FEHU) ? 3 : 2;
-    if ((d.gastos || 0) >= limite) { showNotice('Maximo ' + limite + ' d6 de reserva por tirada en un mismo dado.'); return; }
-    if (j.reserva <= 0) { showNotice('No te quedan d6 en la reserva.'); return; }
-    var nuevo = valorDado(d) + delta;
-    if (nuevo < 1 || nuevo > carasDe(d.t)) { showNotice('El dado no puede salirse de su rango.'); return; }
-    j.reserva--;
+    if ((d.gastos || 0) >= limite) { showNotice('Maximo ' + limite + ' D6r por tirada en un mismo dado.'); return; }
+    if (signo < 0 && valorDado(d) - r.v < 1) { showNotice('El resultado no puede bajar de 1.'); return; }
+    d.mod = (d.mod || 0) + signo * r.v;
     d.gastos = (d.gastos || 0) + 1;
-    d.mod = (d.mod || 0) + delta;
-    logReg(nom(myId) + ' gasta 1 d6 de reserva: ' + d.t + ' ' + (delta > 0 ? '+1' : '-1') + ' (ahora ' + valorDado(d) + ').');
+    r.usado = true;
+    if (r.temp) j.reservaTemp = Math.max(0, (j.reservaTemp || 0) - 1); else j.reserva = Math.max(0, j.reserva - 1);
+    logReg(nom(myId) + ' gasta un D6r (' + r.v + '): ' + d.t.toUpperCase() + ' ' + (signo > 0 ? '+' : '-') + r.v + ' (ahora ' + valorDado(d) + ').');
     commit();
 }
-window.modificarDado = modificarDado;
+window.usarD6r = usarD6r;
 
 // ===== FIN DE TURNO: descartes obligatorios, regla de oro, paso al siguiente =====
-// Cartas que se descartarian por dados sobrantes (prioridad a Activacion). No modifica el estado.
-function descartesForzados(pid) {
-    var j = J(pid), res = [];
-    if (!j) return res;
-    var restantes = j.act.concat(j.sinc);
-    j.dados.filter(function(d) { return !d.usado && d.v !== null && d.v !== undefined; }).forEach(function(d) {
-        var v = valorDado(d);
-        if (d.personal && j.runa === RUNA_ISA && v <= 3) return;   // truco de Isa (d20)
-        for (var i = 0; i < restantes.length; i++) {
-            if (MENORES[restantes[i]].desc >= v) {
-                res.push({ dado: d.id, carta: restantes[i] });
-                restantes.splice(i, 1);
-                break;
-            }
-        }
+// ===== FASES DEL TURNO =====
+// 1) Jugadas: cada dado toma UNA carta del Centro o activa UNA carta de Activacion (obligatorio si hay jugadas).
+// 2) Descarte (con los dados que sobran, un dado por carta, solo cartas de Activacion con Descarte >= dado):
+//      - sin jugadas hechas: se descartan todas las que se pueda (un dado por carta);
+//      - con alguna jugada hecha: solo 1 carta.
+//    Si no hubo jugadas ni se cumple ninguna condicion de descarte, se descarta 1 carta a eleccion (Activacion o Sincronia).
+function jugadasPosibles(pid) {
+    var j = J(pid), t = partida.turno;
+    if (!j || !t) return false;
+    var yaActivada = function(id) { return (t.activadasIds || []).indexOf(id) !== -1; };
+    return j.dados.some(function(d) {
+        if (d.usado || d.v === null || d.v === undefined) return false;
+        return partida.centro.some(function(id) { var e = evaluarUso(pid, d, id, 'toma'); return e.ok || !!e.token; }) ||
+            j.act.some(function(id) { if (yaActivada(id)) return false; var e = evaluarUso(pid, d, id, 'act'); return e.ok || !!e.token; });
     });
-    return res;
 }
-window.descartesForzados = descartesForzados;
+// dadoId -> cartas de Activacion que ese dado permite descartar (Descarte >= resultado)
+function descartesPosibles(pid) {
+    var j = J(pid), map = {};
+    if (j.ronda && j.ronda.isa) return map;   // truco de Isa: los dados bajos no obligan a descartar esta ronda
+    j.dados.forEach(function(d) {
+        if (d.usado || d.res || d.v === null || d.v === undefined) return;
+        var v = valorDado(d);
+        map[d.id] = j.act.filter(function(id) { return MENORES[id].desc >= v; });
+    });
+    return map;
+}
+function estadoTurno(pid) {
+    var j = J(pid), t = partida.turno;
+    var r = { fase: 'jugadas', jugadas: 0, descartes: 0, descAct: 0, descSinc: 0, map: {}, hayCombos: false, hayJugadas: false, pendientes: 0,
+        puedeActDado: false, puedeSinc: false, obligatorio: false, libre: false, irADescarte: false };
+    if (!j || !t || !t.tirado) return r;
+    r.jugadas = t.jugadas || 0; r.descartes = t.descartes || 0; r.descAct = t.descAct || 0; r.descSinc = t.descSinc || 0;
+    r.pendientes = dadosPendientes(j).length;
+    r.hayJugadas = !t.faseDesc && jugadasPosibles(pid);
+    r.fase = (t.faseDesc || (!r.hayJugadas && r.pendientes === 0)) ? 'descarte' : 'jugadas';
+    r.map = descartesPosibles(pid);
+    r.hayCombos = Object.keys(r.map).some(function(k) { return r.map[k].length > 0; });
+    if (r.jugadas === 0) {
+        // Sin tomar ni activar: descarte OBLIGATORIO de las cartas de Activacion que cumplan (un dado por carta)
+        r.puedeActDado = r.hayCombos;
+        r.obligatorio = r.hayCombos;
+        // Sin nada que cumplir: 1 carta a eleccion (Activacion o Sincronia)
+        r.libre = r.fase === 'descarte' && r.descartes === 0 && !r.hayCombos && !t.descLibre && cartasMano(j).length > 0;
+    } else {
+        // Con alguna jugada: descarte VOLUNTARIO, maximo 2 cartas, al menos una de Activacion con valor de descarte.
+        // Una de Sincronia solo despues de descartar una de Activacion, o sola si no hay forma de descartar de Activacion.
+        r.puedeActDado = r.descartes < 2 && r.hayCombos;
+        r.puedeSinc = r.descSinc === 0 && r.descartes < 2 && j.sinc.length > 0 && (r.descAct >= 1 || !r.hayCombos);
+        r.irADescarte = r.fase === 'jugadas' && (r.hayCombos || j.sinc.length > 0);
+    }
+    return r;
+}
+window.estadoTurno = estadoTurno;
+window.descartesPosibles = descartesPosibles;
 
 var d6Orient = null;   // resultado del d6 de orientacion del proximo Mayor (lo indica quien cierra la ronda)
 function esUltimoTurnoDeRonda() {
@@ -368,46 +428,32 @@ function terminarTurno() {
     if (!(turnoId === myId || (soyAnfitrionOLocal() && turnoId))) { showNotice('Solo puedes terminar tu propio turno.'); return; }
     var pid = turnoId, j = J(pid), t = partida.turno;
     if (!t.tirado) { showNotice('Primero indica y confirma el resultado de tus dados.'); return; }
+
+    // Si el anfitrion fuerza el paso de otro jugador no se exigen las fases
     if (pid === myId) {
-        if (dadosPendientes(j).length) { showNotice('Indica el resultado de tus dados nuevos antes de terminar el turno.'); return; }
-        var ay = calcularAyudas();
-        if (t.acciones === 0 && !Object.keys(ay.forzados).length && ay.hayJugadas) {
-            showNotice('Tienes jugadas posibles: debes tomar o activar al menos una carta. Solo puedes descartar cuando no tienes jugadas y ningun dado sobrante te obliga a descartar.', 'Regla de oro');
+        var est = estadoTurno(pid);
+        if (est.pendientes) { showNotice('Indica el resultado de tus dados nuevos antes de terminar el turno.'); return; }
+        if (est.fase === 'jugadas' && est.jugadas === 0 && est.hayJugadas) {
+            showNotice('Tienes jugadas posibles: debes tomar una carta del Centro o activar una de tu Activacion antes de terminar.', 'Jugada obligatoria');
+            return;
+        }
+        if (est.obligatorio) {
+            showNotice('Debes descartar: selecciona un dado sobrante y toca la carta de Activacion resaltada en rojo (un dado por carta).', 'Descarte obligatorio');
+            return;
+        }
+        if (est.libre) {
+            showNotice('No hiciste ninguna jugada ni se cumple ninguna condicion de descarte: descarta 1 carta a tu eleccion (toca una carta de tu mano).', 'Regla de oro');
             return;
         }
     }
 
-    // Si se cierra la ronda se revelara otro Mayor: hay que tirar su d6 de orientacion antes de tocar nada
+    // Si se cierra la ronda se revelara otro Mayor: hay que tirar su d6 de orientacion
     if (esUltimoTurnoDeRonda() && partida.ronda < TOTAL_RONDAS && partida.mayoresMazo.length && d6Orient === null) {
-        pedirD6Orientacion('Se cierra la ronda: tira el d6 de orientacion del siguiente Arcano Mayor. Que salio?', function(d) {
+        pedirD6Orientacion('', function(d) {
             if (d === null) return;
             d6Orient = d;
             terminarTurno();
         });
-        return;
-    }
-
-    // Descartes forzados por dados sobrantes
-    descartesForzados(pid).forEach(function(f) {
-        var d = null;
-        j.dados.forEach(function(x) { if (x.id === f.dado) d = x; });
-        descartarCarta(pid, f.carta, 'forzado');
-        t.forzados++; t.acciones++;
-        logReg(nom(pid) + ' descarta ' + MENORES[f.carta].nombre + ' (dado sobrante ' + d.t + '=' + valorDado(d) + ').');
-    });
-
-    // Regla de oro: al menos 1 carta tomada, activada o descartada
-    if (t.acciones === 0 && cartasMano(j).length > 0 && pid === myId) {
-        elegirCartas('Regla de oro: debes tomar, activar o descartar al menos 1 carta. Elige una para descartar.',
-            cartasMano(j), 1, false, function(sel) {
-                if (!sel || !sel.length) return;
-                descartarCarta(pid, sel[0], 'voluntario');
-                j.ronda.descVol = true;
-                t.acciones++;
-                logReg(nom(pid) + ' descarta ' + MENORES[sel[0]].nombre + ' voluntariamente (regla de oro).');
-                pasarAlSiguiente();
-            });
-        commit();
         return;
     }
     pasarAlSiguiente();
@@ -456,6 +502,12 @@ function finDeRonda() {
     partida.orden.forEach(function(pid) {
         var j = J(pid);
         j.reserva = Math.min(j.reservaMax, j.reserva + 1);
+        j.reservaTemp = 0;                       // los D6r temporales duran la ronda
+        j.limRonda = 0;                          // Teiwaz (truco) dura la ronda
+        j.runaProt = false;
+        if (j.nauthizOn) j.d20Bono = (j.d20Bono || 0) + 1;
+        (j.poolTemp || []).forEach(function(m) { if (j.pool[m.idx] === m.a) j.pool[m.idx] = m.de; });   // La Rueda dura la ronda
+        j.poolTemp = [];
         j.habCache = {};
         j.paloAnulado = null;
         j.palosExtra = {};

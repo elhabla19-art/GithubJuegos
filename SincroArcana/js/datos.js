@@ -38,31 +38,31 @@ var FULL = { full: true };
 var TABLA_MENORES = {
     oros: [
         [4, 2, 3, 1, [{ op: 'ganaPv', f: FIJO(1) }], 'Gana 1 PV.'],
-        [4, 2, 4, 1, [{ op: 'd6temp', n: 1 }], 'Gana 1 d6 temporal (dura la ronda).'],
+        [4, 2, 4, 1, [{ op: 'd6rTemp', n: 1 }], 'Gana 1 D6r temporal (dura la ronda).'],
         [6, 3, 5, 1, [{ op: 'ganaPv', f: F(3) }], 'Gana PV = resultado/3 (redondeo arriba).'],
-        [6, 3, 5, 2, [{ op: 'd6perm', n: 1 }], 'Gana 1 d6 permanente a tu reserva (max. 5).'],
+        [6, 3, 5, 2, [{ op: 'mejoraDado' }], 'Mejora 1 dado de tu pool (ej. d4->d6).'],
         [8, 4, 6, 2, [{ op: 'ganaPv', f: F(2) }], 'Gana PV = resultado/2.'],
         [8, 4, 6, 2, [{ op: 'centro', n: 1 }], 'Roba 1 carta del Centro sin gastar dado de Toma.'],
-        [8, 4, 6, 3, [{ op: 'estab', n: 1 }], 'Gana 1 d6 de estabilidad (recupera de reserva).'],
+        [8, 4, 6, 3, [{ op: 'estab', n: 1 }], 'Gana 1 D6r de estabilidad.'],
         [10, 5, 7, 3, [{ op: 'ganaPv', f: F(2) }], 'Gana PV = resultado/2.'],
-        [10, 5, 7, 3, [{ op: 'centro', n: 2 }], 'Roba 2 cartas del Centro sin gastar dados de Toma.'],
+        [10, 5, 7, 3, [{ op: 'mejoraDado' }], 'Mejora 1 dado de tu pool (ej. d6->d8).'],
         [10, 5, 8, 3, [{ op: 'ganaPv', f: F(2, 1) }], 'Gana PV = resultado/2 + 1.'],
-        [12, 6, 8, 4, [{ op: 'd6temp', n: 2 }], 'Gana 2 d6 temporales.'],
+        [12, 6, 8, 4, [{ op: 'd6rTemp', n: 2 }], 'Gana 2 D6r temporales.'],
         [12, 6, 8, 4, [{ op: 'dar', n: 1 }, { op: 'ganaPv', f: FIJO(2) }], 'Das 1 carta de tu mano a un rival y ganas 2 PV.'],
-        [12, 6, 9, 4, [{ op: 'd6perm', n: 2 }], 'Gana 2 d6 permanentes a tu reserva (max. 5).'],
+        [12, 6, 9, 4, [{ op: 'mejoraDado' }], 'Mejora 1 dado de tu pool (ej. d8->d10).'],
         [12, 7, 10, 5, [{ op: 'ganaPv', f: FULL }], 'Gana PV = resultado (tope 10).']
     ],
     bastos: [
         [4, 2, 3, 1, [{ op: 'centro', n: 1 }], 'Roba 1 carta del Centro sin gastar dado de Toma.'],
-        [4, 2, 4, 1, [{ op: 'mazo', n: 1 }], 'Roba 1 carta del mazo.'],
+        [4, 2, 4, 1, [{ op: 'mazo', n: 1 }], 'Roba 1 carta del mazo (oculta).'],
         [6, 3, 4, 2, [{ op: 'centro', n: 1 }], 'Roba 1 carta del Centro sin gastar dado de Toma.'],
         [6, 3, 5, 2, [{ op: 'mazo', div: 3 }], 'Roba cartas del mazo = resultado/3.'],
-        [8, 4, 6, 3, [{ op: 'centro', n: 1 }], 'Roba 1 carta del Centro sin gastar dado de Toma.'],
+        [8, 4, 6, 3, [{ op: 'limAct', n: 1 }], 'Aumenta tu limite de Activacion en 1 (max 5).'],
         [8, 4, 6, 3, [{ op: 'mazo', n: 2 }], 'Roba 2 cartas del mazo.'],
         [8, 4, 6, 3, [{ op: 'dar', n: 1 }, { op: 'centro', n: 1 }], 'Das 1 carta de tu mano a un rival y robas 1 del Centro.'],
         [10, 5, 7, 3, [{ op: 'mazo', div: 2 }], 'Roba cartas del mazo = resultado/2.'],
         [10, 5, 7, 4, [{ op: 'centro', n: 2 }], 'Roba 2 cartas del Centro sin gastar dados de Toma.'],
-        [10, 5, 8, 4, [{ op: 'mazo', n: 3 }], 'Roba 3 cartas del mazo.'],
+        [10, 5, 8, 4, [{ op: 'limAct', n: 2 }], 'Aumenta tu limite de Activacion en 2 (max 5).'],
         [12, 6, 8, 4, [{ op: 'centro', n: 3 }], 'Roba 3 cartas del Centro sin gastar dados de Toma.'],
         [12, 6, 8, 5, [{ op: 'mazo', n: 2 }, { op: 'centro', n: 1 }], 'Roba 2 cartas del mazo + 1 del Centro.'],
         [12, 6, 9, 5, [{ op: 'mazo', n: 4 }], 'Roba 4 cartas del mazo.'],
@@ -77,7 +77,7 @@ var TABLA_MENORES = {
         [8, 4, 6, 3, [{ op: 'dar', n: 1 }, { op: 'robaSinc', n: 1 }], 'Das 1 carta a un rival y robas 1 de su Sincronia.'],
         [8, 4, 6, 3, [{ op: 'robaSinc', n: 1 }], 'Roba 1 carta de la Sincronia rival (va a tu Sincronia).'],
         [10, 5, 7, 3, [{ op: 'dar', n: 2, tuZona: true }], 'Das 2 cartas de tu mano a un rival (tu eliges zona).'],
-        [10, 5, 7, 3, [{ op: 'robaSinc', n: 2 }, { op: 'recuperaRuna' }], 'Roba 2 cartas de la Sincronia rival (van a tu Sincronia). Si no tienes Runa, recuperas una del banco.'],
+        [10, 5, 7, 3, [{ op: 'recuperaRuna' }], 'Recupera tu runa perdida (si esta en banco o descarte).'],
         [10, 5, 8, 3, [{ op: 'dar', n: 3 }], 'Das 3 cartas de tu mano a un rival (el elige zona).'],
         [12, 6, 8, 4, [{ op: 'robaAct', n: 2 }], 'Roba 2 cartas de la Activacion rival (van a tu Sincronia).'],
         [12, 6, 8, 4, [{ op: 'dar', n: 2 }, { op: 'robaMano', n: 2 }], 'Das 2 cartas a un rival y robas 2 de su mano.'],
@@ -94,7 +94,7 @@ var TABLA_MENORES = {
         [8, 4, 6, 3, [{ op: 'rivalDesc', n: 2, donde: 'azar' }], 'Un rival descarta 2 cartas al azar de su mano.'],
         [10, 5, 7, 3, [{ op: 'rivalPv', f: F(2) }], 'Un rival pierde PV = resultado/2.'],
         [10, 5, 7, 3, [{ op: 'rivalDesc', n: 2, donde: 'act' }], 'Un rival descarta 2 cartas de su Activacion.'],
-        [10, 5, 8, 3, [{ op: 'rivalPv', f: F(2, 1) }, { op: 'robaRuna' }], 'Un rival pierde PV = resultado/2 + 1 y le robas su Runa.'],
+        [10, 5, 8, 3, [{ op: 'robaRuna' }], 'Roba la Runa de un rival (la pierde).'],
         [12, 6, 8, 4, [{ op: 'dar', n: 2 }, { op: 'rivalDesc', n: 1, donde: 'azar' }], 'Das 2 cartas de tu mano a un rival y el descarta 1 al azar.'],
         [12, 6, 8, 4, [{ op: 'rivalPv', f: F(2, 2) }], 'Un rival pierde PV = resultado/2 + 2.'],
         [12, 6, 9, 4, [{ op: 'rivalDesc', n: 99, donde: 'act' }], 'Un rival descarta su mano de Activacion (todas).'],
@@ -122,28 +122,28 @@ var IDS_MENORES = [];
 // ----- ARCANOS MAYORES -----
 // [slug imagen, nombre, palos, PV base, condicion (texto), habilidad normal, habilidad invertida]
 var TABLA_MAYORES = [
-    ['fool', 'El Loco', ['bastos', 'espadas'], 4, 'Tener 3 o mas palos distintos en tablero.', 'Mueves 1 carta entre manos al inicio de tu turno sin gastar accion.', 'Al inicio de tu turno, descartas 1 carta al azar de tu Activacion.'],
-    ['magician', 'El Mago', ['oros', 'bastos'], 4, 'Activar 3 cartas en una ronda.', 'Tus d4 cuentan como d6 para Umbral.', 'Un d6 de tu pool se reduce a d4 cada ronda (el mas alto).'],
-    ['high_priestess', 'La Sacerdotisa', ['copas'], 4, 'Tener 2 Copas.', 'Eres inmune a efectos rivales que te hagan descartar.', 'No puedes usar Copas para activar (solo Sincronia).'],
-    ['empress', 'La Emperatriz', ['oros'], 5, 'Tener 3 Oros.', 'Ganas +1 d6 al inicio de cada ronda (ademas del base).', 'Pierdes 1 d6 de reserva al inicio de cada ronda.'],
-    ['emperor', 'El Emperador', ['espadas'], 5, 'Tener mas Espadas que cualquier rival.', 'Al inicio de tu turno, un rival descarta 1 carta al azar.', 'Al inicio de tu turno, un rival roba 1 carta de tu Activacion.'],
-    ['hierophant', 'El Hierofante', ['oros', 'copas'], 4, 'Tener 3 cartas del mismo palo.', 'Recuperas 1 carta del descarte a Sincronia al inicio de ronda.', 'Debes descartar 1 carta de Sincronia al inicio de ronda.'],
-    ['lovers', 'Los Enamorados', ['copas', 'bastos'], 4, 'Tener 2 parejas de palos iguales.', 'Tus cartas en Sincronia no pueden ser robadas.', '1 dado de tu pool (al azar) no puede usarse cada turno.'],
-    ['chariot', 'El Carro', ['bastos', 'espadas'], 5, 'Activar 4 cartas en una ronda.', '+1 dado d6 temporal a tu pool cada turno.', 'Pierdes 1 dado (el mas bajo) de tu pool cada turno.'],
-    ['justice', 'La Justicia', ['oros'], 3, 'Tener PV >= 5 al final de la ronda.', 'Puedes ajustar 1 dado en \u00b11 una vez por turno (sin gastar d6).', '1 dado de tu pool se reduce en 1 cada turno (minimo 1).'],
-    ['hermit', 'El Ermita\u00f1o', ['copas'], 4, 'Tener <= 3 cartas en tablero.', 'Si tienes <=3 cartas en Activacion, robas 1 carta extra al inicio de turno.', 'No puedes robar cartas del Centro.'],
-    ['wheel_of_fortune', 'La Rueda de la Fortuna', ['oros', 'espadas'], 4, 'Tener un d20 personal >= 15.', 'Puedes rerollear 1 dado una vez por turno.', '1 dado de tu pool se rerollea al azar cada turno.'],
-    ['strength', 'La Fuerza', ['espadas', 'bastos'], 4, 'Tener la runa de Fehu o Othala.', 'Ignoras el Umbral de 1 carta por turno.', '1 carta de tu Activacion (al azar) no puede activarse cada turno.'],
-    ['hanged_man', 'El Colgado', ['copas'], 3, 'Tener 0 d6 en reserva.', 'Puedes descartar 1 carta de Sincronia para robar 2 al inicio de turno.', 'Si tienes <=2 cartas en Activacion, descartas 1 al inicio de turno.'],
-    ['death', 'La Muerte', ['espadas'], 4, 'Descartar 1 carta voluntariamente.', 'Al inicio de tu turno, descartas 1 carta rival al azar.', 'Al inicio de tu turno, descartas 1 carta de tu Activacion.'],
-    ['temperance', 'La Templanza', ['copas', 'oros'], 5, 'Tener 2 Copas y 2 Oros.', 'Recuperas 1 d6 de estabilidad al inicio de cada ronda.', 'Pierdes 1 d6 de estabilidad al inicio de cada ronda.'],
-    ['devil', 'El Diablo', ['espadas'], 4, 'Robar 1 dado a un rival.', 'Al inicio de tu turno, robas 1 d6 de la reserva rival.', 'Al inicio de tu turno, un rival roba 1 d6 de tu reserva.'],
-    ['tower', 'La Torre', ['espadas', 'bastos'], 4, 'Forzar a un rival a descartar.', 'Al inicio de tu turno, fuerzas a un rival a descartar 1 carta de Activacion.', 'Al inicio de tu turno, descartas 1 carta de tu Activacion.'],
-    ['star', 'La Estrella', ['copas', 'oros'], 5, 'Tener 3 palos distintos y 3 cartas.', 'Miras la carta superior del mazo: robala o descartala al inicio de turno.', 'La carta superior del mazo se descarta al inicio de tu turno.'],
-    ['moon', 'La Luna', ['copas', 'espadas'], 4, 'Tener una runa distinta a la inicial.', 'Puedes cambiar la orientacion de 1 Mayor una vez por ronda.', '1 Mayor normal al azar se invierte al inicio de cada ronda.'],
-    ['sun', 'El Sol', ['oros'], 5, 'Tener >= 8 PV acumulados.', 'Ganas 1 PV al inicio de cada ronda.', 'Pierdes 1 PV al inicio de cada ronda.'],
-    ['judgement', 'El Juicio', ['bastos'], 5, 'Activar 5 cartas en una ronda.', 'Robas 1 carta extra al inicio de cada turno.', 'No puedes robar cartas de tu mazo (solo del Centro).'],
-    ['world', 'El Mundo', ['todos'], 5, 'Tener 4 palos distintos en tablero.', 'Eliges 1 palo al inicio de cada ronda: cuenta como 1 carta extra para condiciones.', '1 palo al azar no cuenta para condiciones cada ronda.']
+    ['fool', 'El Loco', ['bastos', 'espadas'], 4, 'Tener 3 o mas palos distintos en tablero.', 'Inicio de ronda: aumenta tu limite de Activacion en 1 (max. 5) hasta que pierdas las 3 cartas.', 'Inicio de ronda: reduce tu limite de Activacion en 1 (min. 2) hasta que pierdas las 3 cartas.'],
+    ['magician', 'El Mago', ['oros', 'bastos'], 4, 'Activar 3 cartas en una ronda.', 'Inicio de turno: anade 1 D8 temporal a tu pool (dura el turno).', 'Inicio de turno: reduce 1 dado de tu pool a D4 (dura el turno).'],
+    ['high_priestess', 'La Sacerdotisa', ['copas'], 4, 'Tener 2 Copas.', 'Inicio de turno: eres inmune a efectos rivales que te hagan descartar este turno.', 'Inicio de turno: no puedes usar Copas para activar este turno (solo Sincronia).'],
+    ['empress', 'La Emperatriz', ['oros'], 5, 'Tener 3 Oros.', 'Inicio de ronda: ganas +1 D6r.', 'Inicio de ronda: pierdes 1 D6r de reserva.'],
+    ['emperor', 'El Emperador', ['espadas'], 5, 'Tener mas Espadas que cualquier rival.', 'Inicio de turno: un rival descarta 1 carta al azar.', 'Inicio de turno: un rival roba 1 carta de tu Activacion.'],
+    ['hierophant', 'El Hierofante', ['oros', 'copas'], 4, 'Tener 3 cartas del mismo palo.', 'Inicio de ronda: recuperas 1 carta del descarte a Sincronia.', 'Inicio de ronda: descartas 1 carta de Sincronia.'],
+    ['lovers', 'Los Enamorados', ['copas', 'bastos'], 4, 'Tener 2 parejas de palos iguales.', 'Inicio de turno: tus cartas en Sincronia no pueden ser robadas este turno.', 'Inicio de turno: 1 dado de tu pool (al azar) no puede usarse este turno.'],
+    ['chariot', 'El Carro', ['bastos', 'espadas'], 5, 'Activar 4 cartas en una ronda.', 'Inicio de turno: anade 1 D6 temporal a tu pool.', 'Inicio de turno: pierdes 1 dado (el mas bajo) de tu pool.'],
+    ['justice', 'La Justicia', ['oros'], 3, 'Tener PV >= 5 al final de la ronda.', 'Inicio de turno: ajustas 1 dado en \u00b11 (sin gastar D6r).', 'Inicio de turno: 1 dado de tu pool se reduce en 1 (minimo 1).'],
+    ['hermit', 'El Ermita\u00f1o', ['copas'], 4, 'Tener <= 3 cartas en tablero.', 'Inicio de turno: si tienes <=3 en Activacion, robas 1 extra.', 'Inicio de turno: no puedes robar cartas del Centro este turno.'],
+    ['wheel_of_fortune', 'La Rueda de la Fortuna', ['oros', 'espadas'], 4, 'Tener un D20 personal >= 15.', 'Inicio de ronda: mejora 1 dado de tu pool (ej. D6>D8) hasta fin de ronda.', 'Inicio de ronda: empeora 1 dado de tu pool (ej. D8>D6) hasta fin de ronda.'],
+    ['strength', 'La Fuerza', ['espadas', 'bastos'], 4, 'Tener la runa Fehu u Othala.', 'Inicio de turno: ignoras el Umbral de 1 carta este turno.', 'Inicio de turno: 1 carta de tu Activacion (al azar) no puede activarse este turno.'],
+    ['hanged_man', 'El Colgado', ['copas'], 3, 'Tener 0 D6r en reserva.', 'Inicio de turno: descartas 1 de Sincronia para robar 2.', 'Inicio de turno: si tienes <=2 en Activacion, descartas 1.'],
+    ['death', 'La Muerte', ['espadas'], 4, 'Descartar 1 carta voluntariamente.', 'Inicio de turno: descartas 1 carta rival al azar.', 'Inicio de turno: descartas 1 de tu Activacion.'],
+    ['temperance', 'La Templanza', ['copas', 'oros'], 5, 'Tener 2 Copas y 2 Oros.', 'Inicio de ronda: recuperas 1 D6r.', 'Inicio de ronda: pierdes 1 D6r.'],
+    ['devil', 'El Diablo', ['espadas'], 4, 'Robar 1 dado a un rival.', 'Inicio de turno: robas 1 D6r de la reserva rival.', 'Inicio de turno: un rival roba 1 D6r de tu reserva.'],
+    ['tower', 'La Torre', ['espadas', 'bastos'], 4, 'Forzar a un rival a descartar.', 'Inicio de turno: fuerzas a un rival a descartar 1 de Activacion.', 'Inicio de turno: descartas 1 carta de tu Activacion.'],
+    ['star', 'La Estrella', ['copas', 'oros'], 5, 'Tener 3 palos distintos y 3 cartas.', 'Inicio de turno: miras la carta superior del mazo: robala o descartala.', 'Inicio de turno: la carta superior del mazo se descarta.'],
+    ['moon', 'La Luna', ['copas', 'espadas'], 4, 'Tener una runa distinta a la inicial.', 'Inicio de ronda: 1/ronda cambias la orientacion de 1 Mayor.', 'Inicio de ronda: 1 Mayor normal al azar se invierte.'],
+    ['sun', 'El Sol', ['oros'], 5, 'Tener >= 8 PV acumulados.', 'Inicio de ronda: ganas 1 PV.', 'Inicio de ronda: pierdes 1 PV.'],
+    ['judgement', 'El Juicio', ['bastos'], 5, 'Activar 5 cartas en una ronda.', 'Inicio de ronda: aumenta tu limite de Activacion en 2 (max. 5) hasta que pierdas las 3 cartas.', 'Inicio de ronda: reduce tu limite de Activacion en 2 (min. 1) hasta que pierdas las 3 cartas.'],
+    ['world', 'El Mundo', ['todos'], 5, 'Tener 4 palos distintos en tablero.', 'Inicio de ronda: eliges 1 palo comodin para condiciones hasta fin de ronda.', 'Inicio de ronda: 1 palo al azar no cuenta para condiciones esta ronda.']
 ];
 var MAYORES = {};
 (function construirMayores() {
@@ -159,32 +159,44 @@ var TOTAL_MAYORES = 22;
 // ----- RUNAS (25) -----
 // [simbolo, nombre, grupo, pasivo, truco con d20 personal]
 var TABLA_RUNAS = [
-    ['\u16A0', 'Fehu', 'Umbral', 'Tus dados no pueden ser robados; limite de D6 por tirada = 3.', 'Fuerzas un Mayor a Normal (ignoras tirada).'],
-    ['\u16A2', 'Uruz', 'Umbral', '1/ronda: cambia el tamano de 1 dado (D4>D6, etc.).', 'Conviertes el resultado del D20 en un D12 (tope 12).'],
-    ['\u16A6', 'Thurisaz', 'Umbral', 'Cartas de Umbral D4 y D6 se activan con cualquier dado.', 'Usas el D20 para tomar una carta del Centro (sin gastar dado de Toma).'],
-    ['\u16A8', 'Ansuz', 'Umbral', '1/ronda: subes el Umbral de 1 carta en 1 tamano para ganar +1 Magnitud.', 'El D20 cuenta como D12 para activar 1 carta.'],
-    ['\u16B1', 'Raidho', 'Umbral', '1/ronda: ignoras el Umbral de 1 carta (Magnitud a la mitad).', 'Usas el D20 para activar una carta de Umbral D10+ sin gastar Activacion.'],
-    ['\u16B2', 'Kaunaz', 'Valor', '1/ronda: duplicas la Magnitud de 1 activacion.', 'Duplicas el resultado del D20 (tope 20) para un efecto runico.'],
-    ['\u16B7', 'Gebo', 'Valor', '1/ronda: inviertes el signo de 1 modificador.', 'Lees el resultado del D20 invertido (20>1, 18>3, etc.).'],
-    ['\u16B9', 'Wunjo', 'Valor', '1/ronda: +2 al resultado de 1 dado.', 'Sumas +3 al resultado de tu D20 (tope 10).'],
-    ['\u16BA', 'Hagalaz', 'Valor', '1/ronda: igualas el resultado de un dado al de otro.', 'Copias el resultado de otro dado tuyo en el D20.'],
-    ['\u16BE', 'Nauthiz', 'Valor', 'Inicio de ronda: +1 al resultado de todos tus dados.', 'Tu D20 suma +1 permanente a su resultado.'],
-    ['\u16C1', 'Isa', 'Descarte', 'Descarte bajo va al Centro (boca arriba).', 'Si el D20 saca <=3, no fuerza descarte.'],
-    ['\u16C3', 'Jara', 'Descarte', '1/ronda: envias 1 carta al Centro sin gastar accion.', 'Devuelves 1 carta al Centro usando el D20.'],
-    ['\u16C8', 'Perth', 'Descarte', 'Inicio de ronda: recuperas 1 carta del Centro.', 'Tomas 1 carta del Centro usando el D20.'],
-    ['\u16C7', 'Eihwaz', 'Descarte', '1/ronda: descartas 1 carta al Centro para robar 1 del mazo.', 'Intercambias 1 carta tuya por 1 del Centro.'],
-    ['\u16C9', 'Algiz', 'Intercambio', '1/ronda: das 1 carta a un rival.', 'Das 1 carta a un rival y robas 1 de su mano.'],
-    ['\u16CA', 'Sowulo', 'Intercambio', '1/ronda: robas 1 carta de la Sincronia rival.', 'Robas 1 carta de la Activacion rival.'],
-    ['\u16CF', 'Teiwaz', 'Intercambio', '1/ronda: intercambias 1 carta de Activacion por 1 de Sincronia.', 'Mueves 1 carta entre manos y sumas +1 al D20.'],
-    ['\u16D2', 'Berkana', 'Intercambio', '1/ronda: cambias 1 carta tuya por 1 del Centro.', 'Cambias 1 carta tuya por 1 del Centro.'],
-    ['\u16D6', 'Ehwaz', 'Tirada', '1/ronda: tiras 1 D6 adicional.', 'Tiras el D20 dos veces y eliges el mejor resultado.'],
-    ['\u16D7', 'Mannaz', 'Tirada', 'Inicio de ronda: tiras 1 D6 temporal extra.', 'Si el D20 saca <=5, lo rerollea una vez.'],
-    ['\u16DA', 'Laguz', 'Tirada', '1/ronda: si un dado saca 1, lo rerollea.', 'Si el D20 saca 1, lo rerollea automaticamente.'],
-    ['\u16DC', 'Ingwaz', 'Tirada', '1/ronda: niegas un robo de dado rival.', 'Tu D20 no puede ser robado.'],
-    ['\u16DE', 'Dagaz', 'Mayor', 'Habilidades de Mayor no se desactivan si dejas de cumplir su condicion (hasta fin de ronda).', 'Proteges 1 habilidad de Mayor de ser invertida.'],
-    ['\u16DF', 'Othala', 'Mayor', '1/ronda: cambias orientacion de 1 Mayor.', 'Fuerzas un Mayor a Normal (ignoras tirada).'],
-    ['\u2205', 'Wyrd (Vacia)', 'Mayor', 'Inicio de ronda: eliges 1 palo comodin para condiciones.', 'El D20 cuenta como 1 carta de cualquier palo.']
+    ['\u16A0', 'Fehu', 'Motor / Dados', 'Tus dados no pueden ser robados; limite de D6r por tirada = 3 (en vez de 2).', 'Fuerzas un Arcano Mayor a estar Normal (ignoras la tirada) o proteges tu Runa de ser robada esta ronda.'],
+    ['\u16A2', 'Uruz', 'Motor / Dados', '1/ronda: cambias el tamano de 1 dado del pool (D4>D6, D6>D8, D8>D10, D10>D12).', 'Conviertes el propio D20 en un D12 para usarlo como dado de Toma o Activacion.'],
+    ['\u16A6', 'Thurisaz', 'Motor / Dados', 'Cartas de Umbral D4 y D6 se activan con cualquier dado.', 'Tomas 1 carta del Centro sin gastar dado de Toma (el D20 hace de comodin).'],
+    ['\u16A8', 'Ansuz', 'Motor / Dados', '1/ronda: subes el Umbral de 1 carta en 1 tamano para ganar +1 Magnitud.', 'El D20 cuenta como D12 para el Umbral de una carta (puedes activar una carta de D12 usando el D20).'],
+    ['\u16B1', 'Raidho', 'Motor / Dados', '1/ronda: ignoras el Umbral de 1 carta (Magnitud a la mitad).', 'Usas el D20 para activar una carta de Umbral D10+ ignorando el Umbral y sin reducir la Magnitud.'],
+    ['\u16B2', 'Kaunaz', 'Valor / Modificadores', '1/ronda: duplicas la Magnitud de 1 activacion.', 'Duplicas el resultado del D20 (tope 20), por ejemplo 10 > 20, para usarlo en el efecto de duplicacion.'],
+    ['\u16B7', 'Gebo', 'Valor / Modificadores', '1/ronda: intercambias un dado de tu pool con un rival.', 'Robas 1 carta de la mano de un rival y le das 1 de las tuyas (intercambio forzado).'],
+    ['\u16B9', 'Wunjo', 'Valor / Modificadores', '1/ronda: +2 al resultado de 1 dado del pool.', 'El D20 cuenta como un dado del pool con el +2 ya aplicado (puedes usarlo para activar hasta D12 + 2).'],
+    ['\u16BA', 'Hagalaz', 'Valor / Modificadores', '1/ronda: igualas el resultado de un dado al de otro dado tuyo.', 'Copias el resultado de un dado de tu pool en el D20 (si tu D8 saco 7, el D20 pasa a valer 7).'],
+    ['\u16BE', 'Nauthiz', 'Valor / Modificadores', 'Inicio de ronda: +1 al resultado de todos tus dados del pool.', 'El D20 gana +1 permanente por cada ronda que pase (se acumula).'],
+    ['\u16C1', 'Isa', 'Control / Cartas', 'Descarte bajo va al Centro (boca arriba) en vez de a tu pila.', 'Bloqueas el descarte por dados bajos esta ronda (tus dados de valor <= Descarte no te obligan a descartar).'],
+    ['\u16C3', 'Jara', 'Control / Cartas', 'No tienes limite de cartas en la Mano de Activacion.', 'Mueves 1 carta del Centro a tu Sincronia sin gastar accion.'],
+    ['\u16C8', 'Perth', 'Control / Cartas', 'Inicio de ronda: recuperas 1 carta del Centro.', 'Tomas 1 carta del Centro sin gastar dado de Toma (el D20 es el dado de Toma).'],
+    ['\u16C7', 'Eihwaz', 'Control / Cartas', '1/ronda: descartas 1 carta al Centro para robar 1 del mazo.', 'Intercambias 1 carta tuya por 1 del Centro (sin gastar la accion de la habilidad pasiva).'],
+    ['\u16C9', 'Algiz', 'Control / Cartas', '1/ronda: das 1 carta a un rival sin gastar accion.', 'Das 1 carta a un rival y robas 1 de su mano (intercambio forzado).'],
+    ['\u16CA', 'Sowulo', 'Control / Cartas', '1/ronda: robas 1 carta de la Sincronia rival.', 'Robas 1 carta de la Activacion rival (en vez de la Sincronia).'],
+    ['\u16CF', 'Teiwaz', 'Control / Cartas', '1/ronda: intercambias 1 carta de Activacion por 1 de Sincronia.', 'Mueves 1 carta entre manos y ademas el D20 cuenta como +1 a tu limite de Activacion esta ronda.'],
+    ['\u16D2', 'Berkana', 'Control / Cartas', '+1 espacio de Activacion por ronda (acumulativo).', 'Cambias 1 carta tuya por 1 del Centro (sin gastar la accion de la habilidad pasiva).'],
+    ['\u16D6', 'Ehwaz', 'Tirada / Expansion', '1/ronda: tiras 1 D6 adicional al pool temporal.', 'Tiras el D20 dos veces y eliges el mejor resultado (como si fuera un dado extra).'],
+    ['\u16D7', 'Mannaz', 'Tirada / Expansion', 'Inicio de ronda: tiras 1 D6 temporal extra.', 'Si el D20 saca <=5, lo rerollea una vez (obligatorio el nuevo resultado).'],
+    ['\u16DA', 'Laguz', 'Tirada / Expansion', '1/ronda: si un dado del pool saca 1, lo rerollea.', 'Si el D20 saca 1, lo rerollea automaticamente (y si el nuevo es mayor, se aplica).'],
+    ['\u16DC', 'Ingwaz', 'Tirada / Expansion', 'Inicio de ronda: robas 1 carta adicional del mazo.', 'Eliges la Orientacion (Normal o Invertida) de 1 Arcano Mayor al revelarse esta ronda.'],
+    ['\u16DE', 'Dagaz', 'Mayor', 'Habilidades de Mayor no se desactivan si dejas de cumplir su condicion (hasta fin de ronda).', 'Proteges 1 habilidad de Mayor de ser invertida o desactivada por un rival esta ronda.'],
+    ['\u16DF', 'Othala', 'Mayor', '1/ronda: cambias orientacion de 1 Mayor (normal<>invertido).', 'Fuerzas un Mayor a Normal (ignoras la tirada de Orientacion) sin gastar la accion pasiva de la runa.'],
+    ['\u2205', 'Wyrd (Vacia)', 'Mayor', 'Tu limite base de Activacion es 4 (no 3).', 'El D20 cuenta como 1 carta de cualquier palo para condiciones de Mayor (y no se puede robar ni descartar).']
 ];
+// Requisito del D20 para usar el truco: [operador, valor]
+var REQ_D20 = {
+    1: ['>=', 12], 2: ['>=', 10], 3: ['>=', 8], 4: ['>=', 10], 5: ['>=', 15], 6: ['>=', 10], 7: ['>=', 10], 8: ['>=', 12], 9: ['>=', 10],
+    10: ['>=', 8], 11: ['<=', 5], 12: ['>=', 10], 13: ['>=', 10], 14: ['>=', 8], 15: ['>=', 10], 16: ['>=', 12], 17: ['>=', 8], 18: ['>=', 10],
+    19: ['>=', 10], 20: ['<=', 5], 21: ['=', 1], 22: ['>=', 15], 23: ['>=', 12], 24: ['>=', 15], 25: ['>=', 10]
+};
+function reqD20Texto(n) { var r = REQ_D20[n]; return r ? 'D20 ' + (r[0] === '=' ? '= ' : r[0] + ' ') + r[1] : ''; }
+function cumpleReqD20(n, v) {
+    var r = REQ_D20[n]; if (!r) return true;
+    return r[0] === '>=' ? v >= r[1] : (r[0] === '<=' ? v <= r[1] : v === r[1]);
+}
+window.reqD20Texto = reqD20Texto; window.cumpleReqD20 = cumpleReqD20;
 var RUNAS = {};
 (function construirRunas() {
     TABLA_RUNAS.forEach(function(f, i) {
@@ -193,9 +205,9 @@ var RUNAS = {};
 })();
 var TOTAL_RUNAS = 25;
 var RUNA_FEHU = 1, RUNA_URUZ = 2, RUNA_THURISAZ = 3, RUNA_ANSUZ = 4, RUNA_RAIDHO = 5, RUNA_KAUNAZ = 6,
-    RUNA_WUNJO = 8, RUNA_HAGALAZ = 9, RUNA_NAUTHIZ = 10, RUNA_ISA = 11, RUNA_JARA = 12, RUNA_PERTH = 13,
+    RUNA_GEBO = 7, RUNA_WUNJO = 8, RUNA_HAGALAZ = 9, RUNA_NAUTHIZ = 10, RUNA_ISA = 11, RUNA_JARA = 12, RUNA_PERTH = 13,
     RUNA_EIHWAZ = 14, RUNA_ALGIZ = 15, RUNA_SOWULO = 16, RUNA_TEIWAZ = 17, RUNA_BERKANA = 18, RUNA_EHWAZ = 19,
-    RUNA_MANNAZ = 20, RUNA_LAGUZ = 21, RUNA_DAGAZ = 23, RUNA_OTHALA = 24, RUNA_WYRD = 25;
+    RUNA_MANNAZ = 20, RUNA_LAGUZ = 21, RUNA_INGWAZ = 22, RUNA_DAGAZ = 23, RUNA_OTHALA = 24, RUNA_WYRD = 25;
 
 // ----- UTILIDADES -----
 // Los dados se escriben con D mayuscula (D4, D6...) en todo texto visible

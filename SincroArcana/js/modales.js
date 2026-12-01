@@ -178,6 +178,8 @@ function elegirOpcion(titulo, opciones, cb, cancelable, rejilla) {
     document.getElementById('selectTitulo').textContent = fmtD(titulo);
     lista.innerHTML = '';
     lista.className = 'select-lista' + (rejilla ? ' select-rejilla' : '');
+    lista.style.display = ''; lista.style.gridTemplateColumns = '';
+    if (typeof rejilla === 'number') { lista.classList.add('cols'); lista.style.display = 'grid'; lista.style.gridTemplateColumns = 'repeat(' + rejilla + ', 1fr)'; }
     document.getElementById('selectOk').style.display = 'none';
     var canc = document.getElementById('selectCancel');
     canc.style.display = cancelable === false ? 'none' : '';

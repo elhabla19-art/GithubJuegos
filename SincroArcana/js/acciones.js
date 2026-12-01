@@ -18,27 +18,22 @@ function validarMiTurnoTirado() {
 // ===== TOMAR UNA CARTA DEL CENTRO CON UN DADO =====
 function tomarCarta(cartaId) {
     if (!validarMiTurnoTirado()) return;
+    if (partida.turno.faseDesc) { showNotice('Ya pasaste a la fase de descarte.'); return; }
     var d = miDado(dadoSel);
     if (!d) { showNotice('Selecciona primero un dado de tu mesa.'); return; }
     var ev = evaluarUso(myId, d, cartaId, 'toma');
     if (!ev.ok) { showNotice(ev.motivo); return; }
     var j = J(myId), t = partida.turno;
-    elegirOpcion('Donde quieres poner ' + MENORES[cartaId].nombre + '?', [
-        { valor: 'act', texto: 'Activacion (' + j.act.length + '/' + MAX_ACTIVACION + ')', disabled: j.act.length >= MAX_ACTIVACION },
-        { valor: 'sinc', texto: 'Sincronia' }
-    ], function(zona) {
-        if (!zona) return;
-        var i = partida.centro.indexOf(cartaId);
-        if (i === -1) return;
-        partida.centro.splice(i, 1);
-        colocarCarta(j, cartaId, zona);
-        d.usado = true; t.acciones++;
-        reponerCentro();
-        dadoSel = null;
-        logReg(nom(myId) + ' toma ' + MENORES[cartaId].nombre + ' del Centro con ' + d.t + '=' + valorDado(d) + '.');
-        cerrarZoom();
-        commit();
-    }, true);
+    var i = partida.centro.indexOf(cartaId);
+    if (i === -1) return;
+    partida.centro.splice(i, 1);
+    var zona = colocarCarta(j, cartaId, null);   // Activacion primero; si esta llena, Sincronia
+    d.usado = true; t.acciones++; t.jugadas++;
+    reponerCentro();
+    dadoSel = null;
+    logReg(nom(myId) + ' toma ' + MENORES[cartaId].nombre + ' del Centro con ' + d.t + '=' + valorDado(d) + ' (a ' + (zona === 'act' ? 'Activacion' : 'Sincronia') + ').');
+    cerrarZoom();
+    commit();
 }
 window.tomarCarta = tomarCarta;
 
@@ -46,6 +41,7 @@ window.tomarCarta = tomarCarta;
 function activarCarta(cartaId) {
     if (!validarMiTurnoTirado()) return;
     var d = miDado(dadoSel), j = J(myId), t = partida.turno;
+    if (t.faseDesc) { showNotice('Ya pasaste a la fase de descarte.'); return; }
     if (!d) { showNotice('Selecciona primero un dado de tu mesa.'); return; }
     if (j.act.indexOf(cartaId) === -1) { showNotice('Solo puedes activar cartas de tu mano de Activacion.'); return; }
     if ((t.activadasIds || []).indexOf(cartaId) !== -1) { showNotice('Esa carta ya se activo este turno.'); return; }
@@ -64,12 +60,12 @@ function ejecutarActivacion(cartaId, d, token) {
     var j = J(myId), t = partida.turno, carta = MENORES[cartaId];
     var mag = calcularMagnitud(myId, d, token);
     d.usado = true;
-    t.acciones++; j.ronda.activadas++;
+    t.acciones++; t.jugadas++; j.ronda.activadas++;
     t.activadasIds = (t.activadasIds || []).concat([cartaId]);
     cerrarZoom();
     ejecutarCarta(myId, carta, mag, function(ok) {
         if (ok === false) {   // cancelada: se deshace
-            d.usado = false; t.acciones--; j.ronda.activadas--;
+            d.usado = false; t.acciones--; t.jugadas--; j.ronda.activadas--;
             t.activadasIds.pop();
             commit();
             return;
@@ -82,50 +78,120 @@ function ejecutarActivacion(cartaId, d, token) {
     });
 }
 
-// ===== DESCARTAR VOLUNTARIAMENTE =====
-function descartarVoluntario(cartaId) {
+// ===== FASE DE DESCARTE =====
+function irADescarte() {
     if (!validarMiTurnoTirado()) return;
-    var j = J(myId);
-    if (!calcularAyudas().modoDescarte) {
-        showNotice('Solo puedes descartar cuando estas obligado: sin jugadas posibles y sin cartas que tus dados sobrantes obliguen a descartar.', 'Descarte');
+    var est = estadoTurno(myId);
+    if (!est.irADescarte) return;
+    partida.turno.faseDesc = true;
+    dadoSel = null;
+    logReg(nom(myId) + ' pasa a la fase de descarte.');
+    commit();
+}
+window.irADescarte = irADescarte;
+
+// Descarte con un dado: el dado seleccionado fija que carta de Activacion se puede descartar
+function descartarConDado(cartaId) {
+    if (!validarMiTurnoTirado()) return;
+    var t = partida.turno, j = J(myId), d = miDado(dadoSel);
+    var est = estadoTurno(myId);
+    if (est.fase !== 'descarte') { showNotice('Primero toma o activa cartas; despues pasas a descartar.'); return; }
+    if (!d || d.usado || d.v === null) { showNotice('Selecciona primero un dado sobrante.'); return; }
+    if (!est.puedeActDado) { showNotice(est.jugadas > 0 ? 'Ya descartaste el maximo de cartas de este turno.' : 'No hay mas cartas que descartar.'); return; }
+    var lista = est.map[d.id] || [];
+    if (lista.indexOf(cartaId) === -1) { showNotice('Ese dado (' + d.t.toUpperCase() + ' = ' + valorDado(d) + ') no permite descartar esa carta.'); return; }
+    var voluntario = est.jugadas > 0;
+    descartarCarta(myId, cartaId, 'forzado');
+    d.usado = true; t.descartes++; t.descAct++; t.acciones++;
+    if (voluntario) j.ronda.descVol = true;   // con jugadas hechas el descarte es voluntario
+    dadoSel = null;
+    logReg(nom(myId) + ' descarta ' + MENORES[cartaId].nombre + ' (dado ' + d.t.toUpperCase() + '=' + valorDado(d) + (voluntario ? ', voluntario' : '') + ').');
+    cerrarZoom();
+    commit();
+}
+window.descartarConDado = descartarConDado;
+
+// Descarte voluntario de 1 carta de Sincronia (solo con jugadas hechas)
+function descartarSinc(cartaId) {
+    if (!validarMiTurnoTirado()) return;
+    var t = partida.turno, j = J(myId), est = estadoTurno(myId);
+    if (!est.puedeSinc) {
+        showNotice(est.hayCombos && est.descAct === 0
+            ? 'Primero debes descartar una carta de Activacion (con un dado); despues podras descartar una de Sincronia.'
+            : 'No puedes descartar mas cartas de Sincronia este turno.', 'Descarte');
+        return;
+    }
+    if (j.sinc.indexOf(cartaId) === -1) return;
+    descartarCarta(myId, cartaId, 'voluntario');
+    t.descartes++; t.descSinc++; t.acciones++;
+    j.ronda.descVol = true;
+    logReg(nom(myId) + ' descarta ' + MENORES[cartaId].nombre + ' de su Sincronia (voluntario).');
+    cerrarZoom();
+    commit();
+}
+window.descartarSinc = descartarSinc;
+
+// Descarte a eleccion: solo si no hubo jugadas ni se cumple ninguna condicion de descarte
+function descartarLibre(cartaId) {
+    if (!validarMiTurnoTirado()) return;
+    var j = J(myId), est = estadoTurno(myId);
+    if (!est.libre) {
+        showNotice('Solo puedes descartar a tu eleccion si no hiciste jugadas y ninguna carta de Activacion cumple una condicion de descarte.', 'Descarte');
         return;
     }
     if (!descartarCarta(myId, cartaId, 'voluntario')) return;
     j.ronda.descVol = true;
-    partida.turno.acciones++;
-    logReg(nom(myId) + ' descarta ' + MENORES[cartaId].nombre + ' voluntariamente.');
+    partida.turno.descLibre = true; partida.turno.acciones++;
+    logReg(nom(myId) + ' descarta ' + MENORES[cartaId].nombre + ' a su eleccion (regla de oro).');
     cerrarZoom();
     commit();
 }
-window.descartarVoluntario = descartarVoluntario;
+window.descartarLibre = descartarLibre;
+window.descartarVoluntario = descartarLibre;   // compatibilidad
 
 // ===== MOVER CARTAS ENTRE MANOS =====
+// Las cartas solo se ordenan en tu turno, ANTES de confirmar la tirada. Despues quedan fijas hasta tu siguiente turno
+// (salvo el movimiento gratuito de El Loco).
 function puedoMover(cartaId) {
     var j = J(myId);
     if (!j || !partida.iniciada || partida.fin) return { ok: false };
-    var enAct = j.act.indexOf(cartaId) !== -1;
-    if (!esMiTurno()) {
-        return j.ronda.movReac ? { ok: false, motivo: 'Ya moviste una carta como reaccion esta ronda.' } : { ok: true, tipo: 'reaccion' };
-    }
+    if (!esMiTurno()) return { ok: false, motivo: 'Solo puedes ordenar tus cartas en tu turno, antes de tirar los dados.' };
     var t = partida.turno;
     if (!t.tirado) return { ok: true, tipo: 'libre' };
-    if (!enAct) return { ok: true, tipo: 'libre' };   // Sincronia -> Activacion siempre
     if (t.movLibre) return { ok: true, tipo: 'loco' };
-    return { ok: false, motivo: 'Despues de tirar solo puedes pasar cartas de Sincronia a Activacion.' };
+    return { ok: false, motivo: 'Despues de tirar los dados no puedes ordenar tus cartas hasta tu siguiente turno.' };
 }
 function moverCarta(cartaId) {
     var j = J(myId);
     var pm = puedoMover(cartaId);
     if (!pm.ok) { if (pm.motivo) showNotice(pm.motivo); return; }
     var enAct = j.act.indexOf(cartaId) !== -1;
-    if (!enAct && j.act.length >= MAX_ACTIVACION) { showNotice('Tu Activacion esta llena (maximo ' + MAX_ACTIVACION + ').'); return; }
-    quitarCartaDeMano(j, cartaId);
-    if (enAct) j.sinc.push(cartaId); else j.act.push(cartaId);
-    if (pm.tipo === 'reaccion') j.ronda.movReac = true;
-    if (pm.tipo === 'loco') partida.turno.movLibre = false;
-    logReg(nom(myId) + ' mueve ' + MENORES[cartaId].nombre + ' a ' + (enAct ? 'Sincronia' : 'Activacion') + '.');
-    cerrarZoom();
-    commit();
+    var hecho = function(extra) {
+        if (pm.tipo === 'loco') partida.turno.movLibre = false;
+        logReg(nom(myId) + ' mueve ' + MENORES[cartaId].nombre + ' a ' + (enAct ? 'Sincronia' : 'Activacion') + (extra || '') + '.');
+        cerrarZoom();
+        commit();
+    };
+    if (enAct) {
+        quitarCartaDeMano(j, cartaId); j.sinc.push(cartaId);
+        hecho();
+        return;
+    }
+    if (j.act.length < limiteActivacionJ(j)) {
+        quitarCartaDeMano(j, cartaId); j.act.push(cartaId);
+        hecho();
+        return;
+    }
+    // Activacion llena: se intercambia por una carta de Activacion que elijas
+    elegirCartas('Activacion llena: elige la carta que pasa a Sincronia en su lugar', j.act, 1, false, function(sel) {
+        if (!sel || !sel.length) return;
+        var i = j.act.indexOf(sel[0]);
+        if (i === -1 || j.sinc.indexOf(cartaId) === -1) return;
+        j.act[i] = cartaId;
+        j.sinc.splice(j.sinc.indexOf(cartaId), 1);
+        j.sinc.push(sel[0]);
+        hecho(' (intercambia con ' + MENORES[sel[0]].nombre + ')');
+    }, true);
 }
 window.moverCarta = moverCarta;
 window.puedoMover = puedoMover;
@@ -270,7 +336,7 @@ window.abrirControlSincronia = abrirControlSincronia;
 // ===== HABILIDADES (Mayores activos y poderes de runa) =====
 function elegirDado(titulo, filtro, cb) {
     var j = J(myId);
-    var dd = j.dados.filter(function(d) { return !d.usado && d.v !== null && d.v !== undefined && filtro(d); });
+    var dd = j.dados.filter(function(d) { return !d.usado && !d.res && d.v !== null && d.v !== undefined && filtro(d); });
     if (!dd.length) { showNotice('No hay un dado valido para esto.'); return; }
     elegirOpcion(titulo, dd.map(function(d) { return { valor: d.id, texto: d.t + ' = ' + valorDado(d) + (d.personal ? ' (d20 personal)' : '') + (d.temp ? ' (temporal)' : '') }; }),
         function(id) { if (id !== null) cb(miDado(id)); }, true);
@@ -304,13 +370,6 @@ function listarHabilidades() {
             }, true);
         });
     });
-    if (tienePasiva(myId, 10, false)) add('La Rueda: relanzar 1 dado (1/turno)', tirado && !t.relanzo, function() {
-        elegirDado('Dado a relanzar', function(d) { return !d.personal; }, function(d) {
-            d.v = null; d.mod = 0; t.relanzo = true;
-            logReg(nom(myId) + ' relanza un ' + d.t + ' (La Rueda): indica su nuevo resultado.');
-            commit();
-        });
-    });
     if (tienePasiva(myId, 12, false)) add('El Colgado: descartar 1 de Sincronia y robar 2 cartas (1/turno)', !t.m12 && j.sinc.length > 0, function() {
         elegirMiCarta('Carta de Sincronia a descartar', j.sinc, function(id) {
             if (!descartarCarta(myId, id, 'voluntario')) return; robarAMano(myId, 2); t.m12 = true;
@@ -337,10 +396,6 @@ function listarHabilidades() {
             commit();
         });
     });
-    if (tienePasiva(myId, 0, false)) add('El Loco: mover 1 carta entre manos (gratis, 1/turno)', t.movLibre, function() {
-        showNotice('Abre una carta de tu mano y usa "Mover a ...": el movimiento gratuito de El Loco esta disponible.', 'El Loco');
-    });
-
     // --- Runas ---
     var rn = RUNAS[j.runa];
     var runaTxt = function(s) { return rn.simbolo + ' ' + rn.nombre + ': ' + s; };
@@ -377,10 +432,22 @@ function listarHabilidades() {
                 logReg(nom(myId) + ' relanza un ' + d.t + ' (Laguz): indica su nuevo resultado.'); commit();
             });
         }); break;
-        case RUNA_JARA: add(runaTxt('enviar 1 carta de tu mano al Centro (1/turno)'), enRonda && cartasTodas.length > 0, function() {
-            elegirMiCarta('Carta a enviar al Centro', cartasTodas, function(id) {
-                if (!quitarCartaDeMano(j, id)) return; partida.centro.push(id); partida.turno.runaPoder = true;
-                logReg(nom(myId) + ' envia ' + MENORES[id].nombre + ' al Centro (Jara).'); commit();
+        case RUNA_GEBO: add(runaTxt('intercambiar un dado de tu pool con un rival (1/turno)'), enRonda && rivalesDe(myId).length > 0, function() {
+            elegirRival('Rival con el que intercambias un dado', function(rv) {
+                if (!rv) return;
+                var rj = J(rv);
+                if (rj.runa === RUNA_FEHU) { showNotice(nom(rv) + ' tiene Fehu: sus dados no pueden ser robados.'); return; }
+                var mios = j.pool.map(function(t, i) { return { valor: i, texto: t.toUpperCase() + ' (tu dado ' + (i + 1) + ')' }; });
+                elegirOpcion('Tu dado a entregar', mios, function(a) {
+                    if (a === null) return;
+                    var suyos = rj.pool.map(function(t, i) { return { valor: i, texto: t.toUpperCase() + ' (dado ' + (i + 1) + ' de ' + nom(rv) + ')' }; });
+                    elegirOpcion('Dado de ' + nom(rv) + ' que recibes', suyos, function(b) {
+                        if (b === null) return;
+                        var tmp = j.pool[a]; j.pool[a] = rj.pool[b]; rj.pool[b] = tmp;
+                        j.ronda.robaDado = true; partida.turno.runaPoder = true;
+                        logReg(nom(myId) + ' intercambia un ' + rj.pool[b].toUpperCase() + ' por un ' + j.pool[a].toUpperCase() + ' con ' + nom(rv) + ' (Gebo, vale desde el proximo turno).'); commit();
+                    }, true);
+                }, true);
             });
         }); break;
         case RUNA_EIHWAZ: add(runaTxt('descartar 1 carta al Centro y robar 1 del mazo (1/turno)'), enRonda && cartasTodas.length > 0, function() {
@@ -417,20 +484,6 @@ function listarHabilidades() {
                 });
             });
         }); break;
-        case RUNA_BERKANA: add(runaTxt('cambiar 1 carta de tu mano por 1 del Centro (1/turno)'), enRonda && cartasTodas.length > 0 && partida.centro.length > 0, function() {
-            elegirMiCarta('Carta de tu mano', cartasTodas, function(mine) {
-                elegirCartas('Carta del Centro', partida.centro, 1, false, function(sel) {
-                    if (!sel || !sel.length) return;
-                    var zona = quitarCartaDeMano(j, mine);
-                    if (!zona) return;
-                    partida.centro.splice(partida.centro.indexOf(sel[0]), 1);
-                    partida.centro.push(mine);
-                    colocarCarta(j, sel[0], zona);
-                    partida.turno.runaPoder = true;
-                    logReg(nom(myId) + ' cambia ' + MENORES[mine].nombre + ' por ' + MENORES[sel[0]].nombre + ' del Centro (Berkana).'); commit();
-                }, true);
-            });
-        }); break;
         case RUNA_OTHALA: add(runaTxt('cambiar la orientacion de 1 Mayor sin descartar tu Runa (1/turno)'), enRonda && partida.mayores.length > 0, function() {
             flipMayor('Mayor a voltear', function(m) {
                 m.inv = !m.inv; partida.turno.runaPoder = true;
@@ -438,8 +491,6 @@ function listarHabilidades() {
             });
         }); break;
     }
-    var inf = infoTruco();
-    if (inf.rune && !inf.auto) add('D20: ' + inf.texto, inf.listo, usarTruco, inf.motivo);
     return lista;
 }
 

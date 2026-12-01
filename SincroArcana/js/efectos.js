@@ -49,26 +49,38 @@ function ejecutarOps(pid, ops, mag, rival, i, cb) {
             logReg(nom(rival) + ' pierde ' + perd + ' PV por efecto de ' + nom(pid) + '.');
             return sig();
         }
-        case 'd6temp': {
-            for (var k = 0; k < op.n; k++) nuevoDado(j, 'd6', { temp: true });
-            logReg(nom(pid) + ' gana ' + op.n + ' d6 temporal(es): tiralos e indica su resultado.');
-            return sig();
-        }
-        case 'd6perm': {
-            var antes = j.reservaMax;
-            j.reservaMax = Math.min(5, j.reservaMax + op.n);
-            j.reserva = Math.min(j.reservaMax, j.reserva + op.n);
-            logReg(nom(pid) + ' gana ' + (j.reservaMax - antes) + ' d6 permanente(s) de reserva (max. ' + j.reservaMax + ').');
+        case 'd6rTemp': {
+            j.reservaTemp = (j.reservaTemp || 0) + op.n;
+            sincronizarDadosReserva(j);
+            logReg(nom(pid) + ' gana ' + op.n + ' D6r temporal(es) (duran la ronda): tiralos e indica su resultado.');
             return sig();
         }
         case 'estab': {
+            var antesR = j.reserva;
             j.reserva = Math.min(j.reservaMax, j.reserva + op.n);
-            logReg(nom(pid) + ' recupera ' + op.n + ' d6 de estabilidad (' + j.reserva + '/' + j.reservaMax + ').');
+            sincronizarDadosReserva(j);
+            logReg(nom(pid) + ' recupera ' + (j.reserva - antesR) + ' D6r de estabilidad (' + j.reserva + '/' + j.reservaMax + ').');
             return sig();
+        }
+        case 'limAct': {
+            j.limExtra = Math.min(5, (j.limExtra || 0) + op.n);
+            logReg(nom(pid) + ' aumenta su limite de Activacion (ahora ' + limiteActivacionJ(j) + ').');
+            return sig();
+        }
+        case 'mejoraDado': {
+            var cand = [];
+            j.pool.forEach(function(t, i) { if (carasDe(t) < 12) cand.push({ valor: i, texto: t.toUpperCase() + ' > ' + ('d' + siguienteTamano(carasDe(t))).toUpperCase() + '  (dado ' + (i + 1) + ')' }); });
+            if (!cand.length) { logReg(nom(pid) + ' no tiene dados que mejorar.'); return sig(); }
+            elegirOpcion('Mejora 1 dado de tu pool', cand, function(i) {
+                if (i === null) return sig();
+                var de = j.pool[i]; j.pool[i] = 'd' + siguienteTamano(carasDe(de));
+                logReg(nom(pid) + ' mejora un ' + de.toUpperCase() + ' a ' + j.pool[i].toUpperCase() + ' (permanente).');
+                sig();
+            }, false);
+            return;
         }
         case 'mazo': {
             var n = op.n !== undefined ? op.n : (op.div ? Math.ceil(mag / op.div) : Math.min(mag, 10));
-            if (tienePasiva(pid, 20, true)) { logReg(nom(pid) + ' no puede robar del mazo (El Juicio invertido).'); return sig(); }
             var rob = robarAMano(pid, n);
             logReg(nom(pid) + ' roba ' + rob.length + ' carta(s) del mazo.');
             return sig();
@@ -139,6 +151,7 @@ function ejecutarOps(pid, ops, mag, rival, i, cb) {
         case 'robaRuna': {
             var rr = J(rival);
             if (!rr.runa) { logReg(nom(rival) + ' no tiene Runa que robar.'); return sig(); }
+            if (rr.runaProt) { logReg(nom(rival) + ' protege su Runa esta ronda (Fehu): no se puede robar.'); return sig(); }
             var robar = function() {
                 if (j.runa) partida.runasBanco.push(j.runa);
                 logReg(nom(pid) + ' roba la Runa ' + RUNAS[rr.runa].nombre + ' a ' + nom(rival) + '.');

@@ -26,9 +26,29 @@ Los demás solo aceptan versiones mayores. Así el azar (dados, mazos) no desinc
 ## Interfaz (actualización)
 - Cartas con el nombre arriba, iconos (🎲 Umbral · ✋ Toma · ⚡ Activación · 🗑 Descarte) e icono del palo en la esquina (Mayores: iconos de sus palos). Sin lupa: toca una carta para usarla si está resaltada o, si no, para verla; mantén pulsado (o clic derecho) para verla siempre.
 - El zoom de Mayores muestra: nombre, `Normal/Invertido | ±PV | iconos`, condición, solo la habilidad de su orientación actual y `Cumpliendo / Sin Cumplir`.
-- Sin botón "Activar" en el zoom. **Descartar solo existe cuando estás obligado** (sin jugadas y sin dados sobrantes que fuercen descartes). Si tienes jugadas posibles no puedes terminar el turno sin tomar o activar una carta.
+- Sin botón "Activar" en el zoom. El botón Descartar del zoom solo aparece en el descarte a elección.
 - El D6 de orientación se pide con solo los 6 números.
 - Las cartas ya no parpadean: se reutilizan entre renders.
+
+## Reserva D6r, límite de Activación y runas (actualización)
+- **D6r (dados de reserva):** 3 por jugador, dados físicos de color turquesa que se tiran junto con los demás y se muestran a la derecha. Al seleccionar un dado (ya confirmada la tirada) aparecen botones **+valor / −valor** por cada D6r; gastarlo lo consume (máx. 2 por dado, 3 con Fehu). El resultado puede superar la cara del dado; no baja de 1. Cada ronda se recupera 1 D6r (tope 3). Los D6r temporales (cartas O2/O11) duran la ronda.
+- **Límite de Activación:** base 3; Wyrd 4; Berkana +1 por ronda (acumulativo); Jara sin límite; cartas B5 (+1) y B10 (+2) y Mayores (El Loco +1/−1, El Juicio +2/−2, mientras cumplas su condición) lo modifican (máx. 5 salvo Wyrd/Berkana/Jara). Si baja, las cartas sobrantes pasan a Sincronía al inicio del turno.
+- **Cartas nuevas:** O4/O9/O13 mejoran un dado de tu pool (permanente); C9 recupera tu runa; E10 roba la runa de un rival (sin daño en PV).
+- **Mayores:** nuevos efectos de El Loco, El Mago (D8 temporal / dado a D4 por el turno), La Rueda (mejora/empeora un dado del pool hasta fin de ronda) y El Juicio. Sus efectos aplican a quien cumple la condición.
+- **Runas:** cada truco del D20 exige el **Requisito D20** de la tabla (se resalta la runa y el D20 cuando se cumple). Cambios: Gebo (pasivo: intercambiar un dado del pool con un rival; truco: intercambio de cartas), Wunjo (D20→D12 con +2), Nauthiz (+1 por ronda acumulativo), Isa (bloquea descartes por dados bajos esta ronda), Jara (sin límite de Activación; truco: carta del Centro a Sincronía), Teiwaz (+1 al límite esta ronda), Berkana (+1 espacio por ronda), Ingwaz (roba 1 carta extra por ronda; truco: elige orientación de un Mayor revelado esta ronda), Wyrd (límite base 4), Fehu (también protege tu runa de ser robada).
+- Solo gastan el D20 los trucos que lo usan como dado de Toma o Activación (Thurisaz, Perth, Raidho).
+- Interpretaciones: Kaunaz usa el requisito de la tabla (D20 >= 10) y duplica el resultado (tope 20), aunque su texto menciona <=10; Gebo (pasivo) cambia el pool desde el siguiente turno.
+
+## Flujo del turno (actualización)
+1. **Antes de tirar:** ordenas tus cartas (mover entre Activación y Sincronía). Si Activación está llena, al mover una carta de Sincronía eliges con cuál de Activación se intercambia. **Después de confirmar la tirada no se puede ordenar** hasta tu siguiente turno (solo la habilidad gratuita de El Loco). Ya no existe el movimiento de reacción fuera de turno.
+2. **Jugadas:** cada dado hace una sola acción: tomar una carta del Centro o activar una de tu Activación. Si tienes jugadas posibles, es obligatorio hacer al menos una. Una carta recién tomada necesita otro dado para activarse.
+3. **Colocación:** toda carta que ganas va a Activación hasta llenarla (3) y el resto a Sincronía (sin elegir).
+4. **Descarte** (fase propia; botón "Pasar a descartar" si aún te quedan jugadas). Se hace con los dados sobrantes (un dado por carta) y las cartas de Activación cuyo Descarte sea >= al dado; al tocar un dado se resaltan en rojo.
+   - **Sin tomar ni activar:** descarte **obligatorio** de todas las cartas de Activación que cumplan (un dado por carta). Si ninguna cumple, descartas 1 carta a elección (Activación o Sincronía).
+   - **Habiendo tomado o activado:** descarte **voluntario**, máximo 2 cartas: al menos una de Activación con su valor de descarte (con dado). Una de Sincronía (sin dado, solo 1) únicamente después de descartar una de Activación, o sola si no hay forma de descartar una de Activación. Si no quieres descartar, terminas el turno.
+   - Los descartes voluntarios cuentan para La Muerte. Ya no se descarta nada automáticamente.
+5. **Potenciar:** el truco del D20 solo se activa tocando el D20 (botón "Potenciar"); la runa se resalta cuando se puede usar. No hay botón en el zoom de la runa ni en Habilidades.
+6. El D6 de orientación se pide en 2 filas de 3 (1-2-3 / 4-5-6).
 
 ## Dados físicos (tirada en la vida real)
 - No hay botón "tirar": cada dado es una **figura** (D4 triángulo, D6 cuadrado, D8 rombo, D10 pentágono, D12 hexágono, D20 octágono; el d20 personal marcado con P y los temporales con T).
