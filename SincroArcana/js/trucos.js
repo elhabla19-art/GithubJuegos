@@ -51,21 +51,19 @@ function intercambiarConCentro(j, d, t, fin, quien) {
         }, true);
     }, true);
 }
-// Das 1 carta a un rival y robas 1 de su mano
+// Das 1 carta a un rival y robas 1 de su mano (tu eliges tu carta, el jugador y su carta)
 function intercambioForzado(j, fin, quien) {
-    elegirCartas('Carta que das al rival', cartasMano(j), 1, false, function(sel) {
+    elegirCartas(quien + ': que carta tuya das?', cartasMano(j), 1, false, function(sel) {
         if (!sel || !sel.length) return;
-        elegirRival('Rival del intercambio', function(rv) {
-            if (!rv || !quitarCartaDeMano(j, sel[0])) return;
-            colocarCarta(J(rv), sel[0], null);
-            var c = azar(cartasMano(J(rv)).filter(function(x) { return x !== sel[0]; }));
-            if (c) {
-                var enSinc = J(rv).sinc.indexOf(c) !== -1;
-                if (enSinc && tienePasiva(rv, 6, false)) c = azar(J(rv).act.filter(function(x) { return x !== sel[0]; }));
-                if (c) { quitarCartaDeMano(J(rv), c); colocarCarta(j, c, null); }
-            }
-            logReg(nom(myId) + ' intercambia cartas con ' + nom(rv) + ' (' + quien + ').');
-            fin();
+        elegirRival(quien + ': con que jugador intercambias?', function(rv) {
+            if (!rv) return;
+            elegirCartaDeRival(rv, quien + ': que carta recibes?', false, false, function(c) {
+                if (!quitarCartaDeMano(j, sel[0]) || !quitarCartaDeMano(J(rv), c)) return;
+                colocarCarta(J(rv), sel[0], null);
+                colocarCarta(j, c, null);
+                logReg(nom(myId) + ' entrega ' + MENORES[sel[0]].nombre + ' a ' + nom(rv) + ' y recibe ' + MENORES[c].nombre + ' (' + quien + ').');
+                fin();
+            });
         });
     }, true);
 }
@@ -138,12 +136,12 @@ var TRUCOS = {
           run: function(j, d, t, fin) { intercambioForzado(j, fin, 'Algiz'); } },
     16: { cond: function() { return rivalesDe(myId).some(function(id) { return J(id).act.length; }) ? null : 'Ningun rival tiene cartas en Activacion.'; },
           run: function(j, d, t, fin) {
-              elegirRival('Rival al que robas', function(rv) {
+              elegirRival('Sowulo: a que jugador le robas?', function(rv) {
                   if (!rv) return;
-                  var c = azar(J(rv).act);
-                  if (!c) { showNotice(nom(rv) + ' no tiene cartas en Activacion.'); return; }
-                  robarCartaDeRival(myId, rv, c, 'sinc');
-                  fin();
+                  elegirCartaDeRival(rv, 'Sowulo: que carta de Activacion robas?', true, false, function(c) {
+                      robarCartaDeRival(myId, rv, c, 'sinc');
+                      fin();
+                  });
               });
           } },
     17: { cond: function(j) { return cartasMano(j).length ? null : 'No tienes cartas.'; },

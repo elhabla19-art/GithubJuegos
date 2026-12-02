@@ -56,10 +56,9 @@ function ejecutarOps(pid, ops, mag, rival, i, cb) {
             return sig();
         }
         case 'estab': {
-            var antesR = j.reserva;
-            j.reserva = Math.min(j.reservaMax, j.reserva + op.n);
+            ganarD6r(j, op.n);
             sincronizarDadosReserva(j);
-            logReg(nom(pid) + ' recupera ' + (j.reserva - antesR) + ' D6r de estabilidad (' + j.reserva + '/' + j.reservaMax + ').');
+            logReg(nom(pid) + ' gana ' + op.n + ' D6r (reserva ' + j.reserva + '/' + j.reservaMax + ', el tope sube).');
             return sig();
         }
         case 'limAct': {

@@ -350,6 +350,47 @@ function elegirMiCarta(titulo, ids, cb) {
     elegirCartas(titulo, ids, 1, false, function(sel) { if (sel && sel.length) cb(sel[0]); }, true);
 }
 
+// ----- Intercambios con eleccion explicita (mi elemento, jugador y su elemento) -----
+// Los dados del pool de este turno se recrean segun j.pool (solo antes de tirar, cuando aun no tienen resultado)
+function retiparDadosPool(j) {
+    var dd = j.dados.filter(function(d) { return !d.temp && !d.personal && !d.res; });
+    dd.forEach(function(d, i) { if (j.pool[i] && d.v === null) d.t = j.pool[i]; });
+}
+// Cartas de un rival que se pueden elegir (la Sincronia protegida por Los Enamorados no)
+function cartasElegiblesRival(rv, soloAct, soloSinc) {
+    var rj = J(rv), l = [];
+    if (!soloSinc) l = l.concat(rj.act);
+    if (!soloAct && !tienePasiva(rv, 6, false)) l = l.concat(rj.sinc);
+    return l;
+}
+function elegirCartaDeRival(rv, titulo, soloAct, soloSinc, cb) {
+    var lista = cartasElegiblesRival(rv, soloAct, soloSinc);
+    if (!lista.length) { showNotice(nom(rv) + ' no tiene cartas que puedas elegir.'); return; }
+    elegirCartas(titulo + ' (' + nom(rv) + ')', lista, 1, false, function(sel) { if (sel && sel.length) cb(sel[0]); }, true);
+}
+function intercambioDados(j) {
+    var mios = j.pool.map(function(t, i) { return { valor: i, texto: 'Mi ' + t.toUpperCase() + ' (dado ' + (i + 1) + ')' }; });
+    elegirOpcion('Gebo: que dado tuyo entregas?', mios, function(a) {
+        if (a === null) return;
+        elegirRival('Gebo: con que jugador intercambias?', function(rv) {
+            if (!rv) return;
+            var rj = J(rv);
+            if (rj.runa === RUNA_FEHU) { showNotice(nom(rv) + ' tiene Fehu: sus dados no pueden ser robados.'); return; }
+            var suyos = rj.pool.map(function(t, i) { return { valor: i, texto: t.toUpperCase() + ' de ' + nom(rv) + ' (dado ' + (i + 1) + ')' }; });
+            elegirOpcion('Gebo: que dado de ' + nom(rv) + ' recibes?', suyos, function(b) {
+                if (b === null) return;
+                var tmp = j.pool[a]; j.pool[a] = rj.pool[b]; rj.pool[b] = tmp;
+                retiparDadosPool(j);
+                j.ronda.robaDado = true; partida.turno.runaPoder = true;
+                logReg(nom(myId) + ' intercambia su ' + rj.pool[b].toUpperCase() + ' por el ' + j.pool[a].toUpperCase() + ' de ' + nom(rv) + ' (Gebo).');
+                commit();
+            }, true);
+        });
+    }, true);
+}
+window.cartasElegiblesRival = cartasElegiblesRival;
+window.elegirCartaDeRival = elegirCartaDeRival;
+
 function listarHabilidades() {
     var j = J(myId), t = partida.turno, lista = [];
     if (!j || !esMiTurno() || !t) return lista;
@@ -432,58 +473,41 @@ function listarHabilidades() {
                 logReg(nom(myId) + ' relanza un ' + d.t + ' (Laguz): indica su nuevo resultado.'); commit();
             });
         }); break;
-        case RUNA_GEBO: add(runaTxt('intercambiar un dado de tu pool con un rival (1/turno)'), enRonda && rivalesDe(myId).length > 0, function() {
-            elegirRival('Rival con el que intercambias un dado', function(rv) {
-                if (!rv) return;
-                var rj = J(rv);
-                if (rj.runa === RUNA_FEHU) { showNotice(nom(rv) + ' tiene Fehu: sus dados no pueden ser robados.'); return; }
-                var mios = j.pool.map(function(t, i) { return { valor: i, texto: t.toUpperCase() + ' (tu dado ' + (i + 1) + ')' }; });
-                elegirOpcion('Tu dado a entregar', mios, function(a) {
-                    if (a === null) return;
-                    var suyos = rj.pool.map(function(t, i) { return { valor: i, texto: t.toUpperCase() + ' (dado ' + (i + 1) + ' de ' + nom(rv) + ')' }; });
-                    elegirOpcion('Dado de ' + nom(rv) + ' que recibes', suyos, function(b) {
-                        if (b === null) return;
-                        var tmp = j.pool[a]; j.pool[a] = rj.pool[b]; rj.pool[b] = tmp;
-                        j.ronda.robaDado = true; partida.turno.runaPoder = true;
-                        logReg(nom(myId) + ' intercambia un ' + rj.pool[b].toUpperCase() + ' por un ' + j.pool[a].toUpperCase() + ' con ' + nom(rv) + ' (Gebo, vale desde el proximo turno).'); commit();
-                    }, true);
-                }, true);
-            });
-        }); break;
+        case RUNA_GEBO: add(runaTxt('intercambiar un dado de tu pool con un rival (solo antes de tirar, 1/turno)'), enRonda && !tirado && rivalesDe(myId).length > 0, function() { intercambioDados(j); }, tirado ? 'solo antes de tirar los dados' : ''); break;
         case RUNA_EIHWAZ: add(runaTxt('descartar 1 carta al Centro y robar 1 del mazo (1/turno)'), enRonda && cartasTodas.length > 0, function() {
             elegirMiCarta('Carta a enviar al Centro', cartasTodas, function(id) {
                 if (!quitarCartaDeMano(j, id)) return; partida.centro.push(id); robarAMano(myId, 1); partida.turno.runaPoder = true;
                 logReg(nom(myId) + ' envia ' + MENORES[id].nombre + ' al Centro y roba 1 carta (Eihwaz).'); commit();
             });
         }); break;
-        case RUNA_ALGIZ: add(runaTxt('dar 1 carta a un rival (1/turno)'), enRonda && cartasTodas.length > 0 && rivalesDe(myId).length > 0, function() {
-            elegirMiCarta('Carta a dar', cartasTodas, function(id) {
-                elegirRival('Rival que la recibe', function(rv) {
+        case RUNA_ALGIZ: add(runaTxt('dar 1 carta a un rival (solo antes de tirar, 1/turno)'), enRonda && !tirado && cartasTodas.length > 0 && rivalesDe(myId).length > 0, function() {
+            elegirMiCarta('Algiz: que carta tuya das?', cartasTodas, function(id) {
+                elegirRival('Algiz: a que jugador se la das?', function(rv) {
                     if (!rv) return;
                     if (!quitarCartaDeMano(j, id)) return; colocarCarta(J(rv), id, null); partida.turno.runaPoder = true;
                     logReg(nom(myId) + ' da ' + MENORES[id].nombre + ' a ' + nom(rv) + ' (Algiz).'); commit();
                 });
             });
-        }); break;
-        case RUNA_SOWULO: add(runaTxt('robar 1 carta de la Sincronia de un rival (1/turno)'), enRonda && rivalesDe(myId).length > 0, function() {
-            elegirRival('Rival al que robas', function(rv) {
+        }, tirado ? 'solo antes de tirar los dados' : ''); break;
+        case RUNA_SOWULO: add(runaTxt('robar 1 carta de la Sincronia de un rival (solo antes de tirar, 1/turno)'), enRonda && !tirado && rivalesDe(myId).length > 0, function() {
+            elegirRival('Sowulo: a que jugador le robas?', function(rv) {
                 if (!rv) return;
-                var c = azar(J(rv).sinc);
-                if (!c) { showNotice(nom(rv) + ' no tiene cartas en Sincronia.'); return; }
-                if (robarCartaDeRival(myId, rv, c, 'sinc')) partida.turno.runaPoder = true;
-                commit();
+                elegirCartaDeRival(rv, 'Sowulo: que carta de Sincronia robas?', false, true, function(c) {
+                    if (robarCartaDeRival(myId, rv, c, 'sinc')) partida.turno.runaPoder = true;
+                    commit();
+                });
             });
-        }); break;
-        case RUNA_TEIWAZ: add(runaTxt('intercambiar 1 carta de Activacion por 1 de Sincronia (1/turno)'), enRonda && j.act.length > 0 && j.sinc.length > 0, function() {
-            elegirMiCarta('Carta de Activacion', j.act, function(a) {
-                elegirMiCarta('Carta de Sincronia', j.sinc, function(s) {
+        }, tirado ? 'solo antes de tirar los dados' : ''); break;
+        case RUNA_TEIWAZ: add(runaTxt('intercambiar 1 carta de Activacion por 1 de Sincronia (solo antes de tirar, 1/turno)'), enRonda && !tirado && j.act.length > 0 && j.sinc.length > 0, function() {
+            elegirMiCarta('Teiwaz: carta de Activacion que entregas a Sincronia', j.act, function(a) {
+                elegirMiCarta('Teiwaz: carta de Sincronia que pasa a Activacion', j.sinc, function(s) {
                     if (j.act.indexOf(a) === -1 || j.sinc.indexOf(s) === -1) return;
-                    quitarCartaDeMano(j, a); quitarCartaDeMano(j, s);
-                    j.act.push(s); j.sinc.push(a); partida.turno.runaPoder = true;
+                    var i = j.act.indexOf(a);
+                    j.act[i] = s; j.sinc.splice(j.sinc.indexOf(s), 1); j.sinc.push(a); partida.turno.runaPoder = true;
                     logReg(nom(myId) + ' intercambia ' + MENORES[a].nombre + ' y ' + MENORES[s].nombre + ' (Teiwaz).'); commit();
                 });
             });
-        }); break;
+        }, tirado ? 'solo antes de tirar los dados' : ''); break;
         case RUNA_OTHALA: add(runaTxt('cambiar la orientacion de 1 Mayor sin descartar tu Runa (1/turno)'), enRonda && partida.mayores.length > 0, function() {
             flipMayor('Mayor a voltear', function(m) {
                 m.inv = !m.inv; partida.turno.runaPoder = true;
@@ -502,7 +526,7 @@ function abrirHabilidades() {
     var lista = listarHabilidades();
     if (!lista.length) { showNotice('No tienes habilidades activas disponibles ahora (las de Mayor solo las recibe quien cumple su condicion).\n\n' + runaTxt, 'Habilidades'); return; }
     elegirOpcion('Habilidades disponibles', lista.map(function(h, i) {
-        return { valor: i, texto: h.texto + (h.disponible ? '' : ' [no disponible ahora]'), disabled: !h.disponible };
+        return { valor: i, texto: h.texto + (h.disponible ? '' : ' [' + (h.motivo || 'no disponible ahora') + ']'), disabled: !h.disponible };
     }), function(i) { if (i !== null) lista[i].run(); }, true);
 }
 window.abrirHabilidades = abrirHabilidades;

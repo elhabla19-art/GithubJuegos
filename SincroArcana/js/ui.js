@@ -159,7 +159,7 @@ function renderizarMesa() {
     }
     if (cont.getAttribute('data-sk') !== '1') {
         cont.innerHTML = '<div class="mesa-info" id="mesaInfo"></div>' +
-            '<h4 class="mesa-titulo">Arcanos Mayores en mesa <small>(brillan si cumples su condicion: su habilidad es tuya)</small></h4><div class="fila-cartas" id="filaMayores"></div>' +
+            '<h4 class="mesa-titulo">Arcanos Mayores en mesa <small>(brillan si tienes 3+ cartas de su palo: su habilidad es tuya)</small></h4><div class="fila-cartas" id="filaMayores"></div>' +
             '<h4 class="mesa-titulo">Centro</h4><div class="fila-cartas" id="filaCentro"></div>';
         cont.setAttribute('data-sk', '1');
     }

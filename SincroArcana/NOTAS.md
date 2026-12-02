@@ -30,14 +30,19 @@ Los demás solo aceptan versiones mayores. Así el azar (dados, mazos) no desinc
 - El D6 de orientación se pide con solo los 6 números.
 - Las cartas ya no parpadean: se reutilizan entre renders.
 
+## Intercambios y reserva (actualización)
+- **Intercambios con elección explícita:** Gebo (dado del pool ↔ dado de un rival), Algiz (dar carta), Sowulo (robar carta de Sincronía) y Teiwaz (Activación ↔ Sincronía) se usan **solo antes de tirar los dados**. Se te pregunta tu carta/dado, el jugador y el elemento del rival (Fehu protege los dados; Los Enamorados protegen la Sincronía). El intercambio de dados de Gebo vale ya en este turno (se recrean tus figuras) y el rival lo tiene desde su turno.
+- Los trucos del D20 que intercambian cartas (Gebo, Algiz, Berkana, Eihwaz, Sowulo) piden igualmente carta propia, jugador y carta del rival, pero necesariamente después de tirar, porque dependen del resultado del D20.
+- **Tope de D6r:** base 3. Los efectos que **ganan** D6r (La Emperatriz, carta O7) suben el tope de reserva (hasta 5) y permiten tener más de 3. Recuperar (La Templanza, +1 por ronda) solo llena hasta el tope. Los D6r temporales (O2/O11) se suman aparte durante la ronda.
+
 ## Reserva D6r, límite de Activación y runas (actualización)
-- **D6r (dados de reserva):** 3 por jugador, dados físicos de color turquesa que se tiran junto con los demás y se muestran a la derecha. Al seleccionar un dado (ya confirmada la tirada) aparecen botones **+valor / −valor** por cada D6r; gastarlo lo consume (máx. 2 por dado, 3 con Fehu). El resultado puede superar la cara del dado; no baja de 1. Cada ronda se recupera 1 D6r (tope 3). Los D6r temporales (cartas O2/O11) duran la ronda.
-- **Límite de Activación:** base 3; Wyrd 4; Berkana +1 por ronda (acumulativo); Jara sin límite; cartas B5 (+1) y B10 (+2) y Mayores (El Loco +1/−1, El Juicio +2/−2, mientras cumplas su condición) lo modifican (máx. 5 salvo Wyrd/Berkana/Jara). Si baja, las cartas sobrantes pasan a Sincronía al inicio del turno.
+- **D6r (dados de reserva):** 3 por jugador, dados físicos de color turquesa que se tiran junto con los demás y se muestran a la derecha. Al seleccionar un dado (ya confirmada la tirada) aparecen botones **+valor / −valor** por cada D6r; gastarlo lo consume (máx. 2 por dado, 3 con Fehu). El resultado puede superar la cara del dado; no baja de 1. Cada ronda se recupera 1 D6r (hasta el tope). Los D6r temporales (cartas O2/O11) duran la ronda.
+- **Límite de Activación:** base 3; Wyrd 4; Berkana +1 por ronda (acumulativo); Jara sin límite; cartas B5 (+1) y B10 (+2) y Mayores (El Loco +1/−1, El Juicio +2/−2, mientras tengas su habilidad activa) lo modifican (máx. 5 salvo Wyrd/Berkana/Jara). Si baja, las cartas sobrantes pasan a Sincronía al inicio del turno.
 - **Cartas nuevas:** O4/O9/O13 mejoran un dado de tu pool (permanente); C9 recupera tu runa; E10 roba la runa de un rival (sin daño en PV).
-- **Mayores:** nuevos efectos de El Loco, El Mago (D8 temporal / dado a D4 por el turno), La Rueda (mejora/empeora un dado del pool hasta fin de ronda) y El Juicio. Sus efectos aplican a quien cumple la condición.
+- **Mayores:** nuevos efectos de El Loco, El Mago (D8 temporal / dado a D4 por el turno), La Rueda (mejora/empeora un dado del pool hasta fin de ronda) y El Juicio. Sus habilidades las recibe quien tiene 3+ cartas de su palo.
 - **Runas:** cada truco del D20 exige el **Requisito D20** de la tabla (se resalta la runa y el D20 cuando se cumple). Cambios: Gebo (pasivo: intercambiar un dado del pool con un rival; truco: intercambio de cartas), Wunjo (D20→D12 con +2), Nauthiz (+1 por ronda acumulativo), Isa (bloquea descartes por dados bajos esta ronda), Jara (sin límite de Activación; truco: carta del Centro a Sincronía), Teiwaz (+1 al límite esta ronda), Berkana (+1 espacio por ronda), Ingwaz (roba 1 carta extra por ronda; truco: elige orientación de un Mayor revelado esta ronda), Wyrd (límite base 4), Fehu (también protege tu runa de ser robada).
 - Solo gastan el D20 los trucos que lo usan como dado de Toma o Activación (Thurisaz, Perth, Raidho).
-- Interpretaciones: Kaunaz usa el requisito de la tabla (D20 >= 10) y duplica el resultado (tope 20), aunque su texto menciona <=10; Gebo (pasivo) cambia el pool desde el siguiente turno.
+- Interpretación: Kaunaz usa el requisito de la tabla (D20 >= 10) y duplica el resultado (tope 20), aunque su texto menciona <=10.
 
 ## Flujo del turno (actualización)
 1. **Antes de tirar:** ordenas tus cartas (mover entre Activación y Sincronía). Si Activación está llena, al mover una carta de Sincronía eliges con cuál de Activación se intercambia. **Después de confirmar la tirada no se puede ordenar** hasta tu siguiente turno (solo la habilidad gratuita de El Loco). Ya no existe el movimiento de reacción fuera de turno.
@@ -62,7 +67,7 @@ Los demás solo aceptan versiones mayores. Así el azar (dados, mazos) no desinc
 ## Reglas vigentes (actualización)
 - **Inicio:** se revela 1 Mayor; el Centro tiene el doble de cartas que jugadores; nadie empieza con cartas en mano (cada jugador sí empieza con 1 runa).
 - **Ronda = 3 turnos por jugador:** el orden da 3 vueltas a la mesa y los dados se tiran 1 vez por turno. Tras la tercera vuelta viene la cosecha y la siguiente ronda.
-- **Habilidades de Mayor:** solo las recibe quien cumple la condición del Mayor (se evalúa en vivo; normal ayuda, invertido perjudica; máx. 2 perjuicios por turno). Dagaz las mantiene hasta fin de ronda aunque dejes de cumplir.
+- **Habilidades de Mayor:** se obtienen con **3 o más cartas del palo asignado** (El Mundo: 3+ de cualquier palo; con 2 palos vale cualquiera de los dos). La **condición de victoria** solo da o quita PV al cierre de la ronda. Dagaz las mantiene hasta fin de ronda aunque bajes de 3 cartas. En el zoom se ven por separado: `Cumpliendo/Sin Cumplir` (victoria) y `Habilidad activa/inactiva`.
 - **Manipulación (botón "Manipulación", 1 por ronda en total):**
   - Reemplazar un Mayor: descartar 1 carta de cada palo. Wyrd cuenta como 1 carta de cualquier palo (basta con 3 palos).
   - Cambiar orientación: descartar tu Runa (queda en el banco).

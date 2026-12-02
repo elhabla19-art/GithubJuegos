@@ -47,11 +47,15 @@ function abrirZoomMayor(n) {
     if (m) {
         h += '<div class="mayor-linea"><span class="' + (m.inv ? 'mal' : 'bien') + '">' + (m.inv ? 'Invertido' : 'Normal') + '</span> | <span>' + (m.inv ? '-' : '+') + pvMayor(m) + ' PV</span> | <span class="iconos">' + iconosPalosMayor(n) + '</span></div>';
     }
-    h += '<div class="zoom-stats"><span>Condicion:</span> ' + escaparHtml(def.condicion) + '</div>' +
-        '<div class="zoom-stats"><span>Habilidad ' + (normal ? 'Normal' : 'Invertida') + ':</span> ' + escaparHtml(normal ? def.normal : def.invertida) + '</div>';
+    h += '<div class="zoom-stats"><span>Condicion de victoria:</span> ' + escaparHtml(def.condicion) + '</div>';
     if (m && tengoProgreso()) {
-        var cumple = habilidadVigente(myId, m, idx);
+        var cumple = cumpleCondicion(n, myId);
         h += '<div class="estado-cumple ' + (cumple ? 'si' : 'no') + '">' + (cumple ? 'Cumpliendo' : 'Sin Cumplir') + '</div>';
+    }
+    h += '<div class="zoom-stats"><span>Habilidad ' + (normal ? 'Normal' : 'Invertida') + ' (3+ cartas de <span class="iconos-inline">' + iconosPalosMayor(n) + '</span>):</span> ' + escaparHtml(normal ? def.normal : def.invertida) + '</div>';
+    if (m && tengoProgreso()) {
+        var vig = habilidadVigente(myId, m, idx);
+        h += '<div class="estado-cumple ' + (vig ? 'si' : 'no') + '">' + (vig ? 'Habilidad activa' : 'Habilidad inactiva') + '</div>';
     }
     abrirModalZoom(h + '<button class="modal-btn btn-outline" id="zCerrar">Cerrar</button>');
     on('zCerrar', cerrarZoom);

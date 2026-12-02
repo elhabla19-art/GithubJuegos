@@ -755,3 +755,5 @@ h1 { font-size: 2rem; font-weight: 800; letter-spacing: 2px; text-transform: upp
 .sep-reserva { width: 2px; align-self: stretch; background: var(--border-color); margin: 4px 4px; border-radius: 2px; }
 .par-d6r { display: inline-flex; gap: 4px; }
 .btn-reserva { background: #0e3b3b; border: 2px solid #2ec4b6; color: #7ff0e4; flex: none; padding: 8px 12px; font-weight: bold; }
+
+.iconos-inline { display: inline-flex; gap: 3px; vertical-align: middle; }

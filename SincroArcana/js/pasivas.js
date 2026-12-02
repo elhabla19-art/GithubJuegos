@@ -3,9 +3,11 @@
 
 // ----- Habilidades de Mayor activas -----
 function habilidadVigente(pid, m, idx) {
-    // Solo recibe la habilidad del Mayor quien cumple su condicion
-    var j = J(pid);
-    var ok = cumpleCondicion(m.n, pid);
+    // La habilidad pasiva se obtiene con 3 o mas cartas de alguno de los palos asignados al Mayor
+    // (la condicion de victoria solo da o quita PV). El Mundo: 3+ cartas de cualquier palo.
+    var j = J(pid), def = MAYORES[m.n], c = contarPalos(pid);
+    var ok = def.palos[0] === 'todos' ? LISTA_PALOS.some(function(p) { return c[p] >= 3; })
+                                      : def.palos.some(function(p) { return c[p] >= 3; });
     var clave = String(idx);
     if (ok) { if (j.runa === RUNA_DAGAZ) j.habCache[clave] = true; return true; }
     return !!(j.runa === RUNA_DAGAZ && j.habCache[clave]);   // Dagaz: se mantiene hasta fin de ronda
@@ -116,6 +118,13 @@ function limiteActivacionJ(j) {
     if (tienePasiva(pid, 20, true)) l = Math.max(1, l - 2);
     return l + (j.limRonda || 0);
 }
+// Ganar D6r sube el tope de la reserva (hasta 5); recuperar (Templanza, fin de ronda) solo llena hasta el tope
+var TOPE_RESERVA_ABSOLUTO = 5;
+function ganarD6r(j, n) {
+    j.reservaMax = Math.min(TOPE_RESERVA_ABSOLUTO, j.reservaMax + n);
+    j.reserva = Math.min(j.reservaMax, j.reserva + n);
+}
+window.ganarD6r = ganarD6r;
 function limiteActivacion(pid) { return limiteActivacionJ(J(pid)); }
 // Si el limite baja, las cartas sobrantes de Activacion pasan a Sincronia
 function normalizarActivacion(pid) {
@@ -139,7 +148,7 @@ function hookInicioRonda() {
         var act = pasivasActivas(pid);
         var tiene = function(n, inv) { return act.some(function(p) { return p.n === n && !!p.inv === !!inv; }); };
 
-        if (tiene(3, false)) { j.reserva = Math.min(j.reservaMax, j.reserva + 1); logReg(nom(pid) + ': La Emperatriz da +1 D6r.'); }
+        if (tiene(3, false)) { ganarD6r(j, 1); logReg(nom(pid) + ': La Emperatriz da +1 D6r (reserva ' + j.reserva + '/' + j.reservaMax + ').'); }
         if (tiene(14, false)) { j.reserva = Math.min(j.reservaMax, j.reserva + 1); logReg(nom(pid) + ': La Templanza da +1 D6r.'); }
         if (tiene(19, false)) { cambiarPv(pid, 1); logReg(nom(pid) + ': El Sol da +1 PV.'); }
         if (tiene(5, false) && partida.descarte.length) {

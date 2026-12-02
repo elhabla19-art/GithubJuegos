@@ -181,7 +181,7 @@ var TABLA_RUNAS = [
     ['\u16D7', 'Mannaz', 'Tirada / Expansion', 'Inicio de ronda: tiras 1 D6 temporal extra.', 'Si el D20 saca <=5, lo rerollea una vez (obligatorio el nuevo resultado).'],
     ['\u16DA', 'Laguz', 'Tirada / Expansion', '1/ronda: si un dado del pool saca 1, lo rerollea.', 'Si el D20 saca 1, lo rerollea automaticamente (y si el nuevo es mayor, se aplica).'],
     ['\u16DC', 'Ingwaz', 'Tirada / Expansion', 'Inicio de ronda: robas 1 carta adicional del mazo.', 'Eliges la Orientacion (Normal o Invertida) de 1 Arcano Mayor al revelarse esta ronda.'],
-    ['\u16DE', 'Dagaz', 'Mayor', 'Habilidades de Mayor no se desactivan si dejas de cumplir su condicion (hasta fin de ronda).', 'Proteges 1 habilidad de Mayor de ser invertida o desactivada por un rival esta ronda.'],
+    ['\u16DE', 'Dagaz', 'Mayor', 'Habilidades de Mayor no se desactivan si bajas de 3 cartas del palo (hasta fin de ronda).', 'Proteges 1 habilidad de Mayor de ser invertida o desactivada por un rival esta ronda.'],
     ['\u16DF', 'Othala', 'Mayor', '1/ronda: cambias orientacion de 1 Mayor (normal<>invertido).', 'Fuerzas un Mayor a Normal (ignoras la tirada de Orientacion) sin gastar la accion pasiva de la runa.'],
     ['\u2205', 'Wyrd (Vacia)', 'Mayor', 'Tu limite base de Activacion es 4 (no 3).', 'El D20 cuenta como 1 carta de cualquier palo para condiciones de Mayor (y no se puede robar ni descartar).']
 ];
