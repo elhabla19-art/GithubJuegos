@@ -148,6 +148,36 @@ function actualizarMayorEl(el, m, estado) {
 
 function actualizarClaseCarta(el, extra) { el.className = 'carta menor' + (extra ? ' ' + extra : ''); }
 
+// ===== ORDENAR (vista local de mis cartas) =====
+// Agrupa por palo (el palo de prioridad primero; luego Oros, Bastos, Copas, Espadas) y de menor a mayor rango
+var ordenPrioridad = null;
+function ordenarIds(ids) {
+    if (!ordenPrioridad) return ids;
+    var orden = [ordenPrioridad].concat(LISTA_PALOS.filter(function(p) { return p !== ordenPrioridad; }));
+    return ids.slice().sort(function(a, b) {
+        var ca = MENORES[a], cb = MENORES[b];
+        var d = orden.indexOf(ca.palo) - orden.indexOf(cb.palo);
+        return d !== 0 ? d : ca.rango - cb.rango;
+    });
+}
+function toggleOrdenar() {
+    var cont = document.getElementById('ordenIconos');
+    if (!cont) return;
+    if (cont.style.display !== 'none') { cont.style.display = 'none'; return; }
+    cont.innerHTML = '<span class="orden-etiqueta">Palo prioritario:</span>' + LISTA_PALOS.map(function(p) {
+        return '<button type="button" class="orden-btn' + (ordenPrioridad === p ? ' sel' : '') + '" data-palo="' + p + '" title="' + PALOS[p].nombre + '">' + iconoPalo(p, 26) + '</button>';
+    }).join('') + '<button type="button" class="orden-btn orden-limpiar" data-palo="" title="Sin ordenar">\u2715</button>';
+    cont.style.display = 'flex';
+    Array.prototype.forEach.call(cont.querySelectorAll('[data-palo]'), function(b) {
+        b.addEventListener('click', function() {
+            ordenPrioridad = b.getAttribute('data-palo') || null;
+            cont.style.display = 'none';
+            actualizarUI();
+        });
+    });
+}
+window.toggleOrdenar = toggleOrdenar;
+
 // ===== MESA =====
 function renderizarMesa() {
     var cont = document.getElementById('tablero');
@@ -284,10 +314,7 @@ function renderizarMiZona() {
         '<span class="stat"><b>' + j.reserva + '/' + j.reservaMax + '</b> D6r' + (j.reservaTemp ? ' (+' + j.reservaTemp + ' temp.)' : '') + '</span>' +
         '<span class="stat">Pool: ' + j.pool.join(' ').toUpperCase() + ' + D20</span></div>' +
         '<div class="mis-stats">' + miniPalos(myId) + '</div>';
-    document.getElementById('miRuna').addEventListener('click', function() {
-        if (j.runa) abrirZoomRuna(j.runa);
-        else showNotice('Te quedaste sin Runa: no tienes sus beneficios pasivos. Para recuperar una saca un 20 natural en tu D20 personal (cara del dado, sin modificadores) o usa la Nueve de Copas.', 'Sin runa');
-    });
+    document.getElementById('miRuna').addEventListener('click', function() { abrirZoomRuna(j.runa || 0); });
 
     if (zona.getAttribute('data-sk') !== '1') {
         zona.innerHTML = '<h4 class="mesa-titulo" id="tituloDados">Mis dados</h4><div class="fila-dados" id="filaDados"></div><div id="zonaPicker"></div>' +
@@ -386,10 +413,10 @@ function renderizarMiZona() {
         }
         return c.trim();
     };
-    sincronizarFila(document.getElementById('filaAct'), j.act.map(function(id) {
+    sincronizarFila(document.getElementById('filaAct'), ordenarIds(j.act).map(function(id) {
         return { key: 'a' + id, crear: function() { return crearCartaMenorEl(id, 'act'); }, actualizar: function(el) { actualizarClaseCarta(el, claseMia(id, true)); } };
     }), 'Vacia');
-    sincronizarFila(document.getElementById('filaSinc'), j.sinc.map(function(id) {
+    sincronizarFila(document.getElementById('filaSinc'), ordenarIds(j.sinc).map(function(id) {
         return { key: 's' + id, crear: function() { return crearCartaMenorEl(id, 'sinc'); }, actualizar: function(el) { actualizarClaseCarta(el, claseMia(id, false)); } };
     }), 'Vacia');
 }

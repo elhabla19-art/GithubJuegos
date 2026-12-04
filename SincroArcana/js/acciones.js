@@ -28,7 +28,7 @@ function tomarCarta(cartaId) {
     if (i === -1) return;
     partida.centro.splice(i, 1);
     var zona = colocarCarta(j, cartaId, null);   // Activacion primero; si esta llena, Sincronia
-    d.usado = true; t.acciones++; t.jugadas++;
+    d.usado = true; t.acciones++; t.jugadas++; t.tomadas = (t.tomadas || 0) + 1;
     reponerCentro();
     dadoSel = null;
     logReg(nom(myId) + ' toma ' + MENORES[cartaId].nombre + ' del Centro con ' + d.t + '=' + valorDado(d) + ' (a ' + (zona === 'act' ? 'Activacion' : 'Sincronia') + ').');
@@ -63,7 +63,9 @@ function ejecutarActivacion(cartaId, d, token) {
     t.acciones++; t.jugadas++; j.ronda.activadas++;
     t.activadasIds = (t.activadasIds || []).concat([cartaId]);
     cerrarZoom();
+    SIN_TOPE = !!t.sinTope;
     ejecutarCarta(myId, carta, mag, function(ok) {
+        SIN_TOPE = false;
         if (ok === false) {   // cancelada: se deshace
             d.usado = false; t.acciones--; t.jugadas--; j.ronda.activadas--;
             t.activadasIds.pop();
@@ -71,7 +73,7 @@ function ejecutarActivacion(cartaId, d, token) {
             return;
         }
         if (token) consumirToken(myId, token);
-        if (t.armado === 'kaunaz') t.armado = null;
+        if (t.armado === 'kaunaz') { t.armado = null; t.sinTope = false; }
         dadoSel = null;
         logReg(nom(myId) + ' activa ' + carta.nombre + ' con ' + d.t + '=' + valorDado(d) + ' (magnitud ' + mag + '): ' + carta.texto);
         commit();
@@ -228,29 +230,36 @@ window.descartarRuna = descartarRuna;
 //   - Reemplazar un Mayor: descartar 1 carta de cada palo (Wyrd cuenta como 1 carta de cualquier palo).
 //   - Cambiar su orientacion: descartar tu Runa (Othala y Fehu lo evitan, ver Habilidades).
 //   - Cambiar tu Runa: descartar 2 cartas del mismo palo de tu Sincronia.
-function abrirControlSincronia() {
-    if (!tengoProgreso() || !partida.iniciada || partida.fin) return;
-    if (!esMiTurno()) { showNotice('Solo puedes manipular Mayores o tu Runa en tu turno.'); return; }
-    var j = J(myId);
-    if (partida.turno.sinc) { showNotice('Ya usaste una manipulacion en este turno.'); return; }
+function estadoManipulacion() {
+    var no = function(m) { return { ok: false, motivo: m }; };
+    var r = { reemplazo: no(''), orient: no(''), runa: no('') };
+    if (!tengoProgreso() || !partida.iniciada || partida.fin) return r;
+    var j = J(myId), t = partida.turno;
+    var bloqueo = !esMiTurno() ? 'Solo en tu turno' : (t.sinc ? 'Ya usaste una manipulacion en este turno' : '');
     var cuentaSinc = { oros: 0, bastos: 0, copas: 0, espadas: 0 };
     j.sinc.forEach(function(id) { cuentaSinc[MENORES[id].palo]++; });
     var mano = cartasMano(j);
     var faltan = LISTA_PALOS.filter(function(p) { return !mano.some(function(id) { return MENORES[id].palo === p; }); }).length;
     var comodin = j.runa === RUNA_WYRD ? 1 : 0;
-    var ops = [
-        { valor: 'reemplazo', texto: 'Reemplazar un Mayor: descarta 1 carta de cada palo' + (comodin ? ' (Wyrd cubre 1 palo)' : ''),
-          disabled: faltan > comodin || !partida.mayores.length || !partida.mayoresMazo.length },
-        { valor: 'orient', texto: 'Cambiar la orientacion de un Mayor: descartas tu Runa', disabled: !j.runa || !partida.mayores.length },
-        { valor: 'runa', texto: 'Cambiar mi Runa: descarta 2 cartas del mismo palo de tu Sincronia',
-          disabled: !j.runa || !LISTA_PALOS.some(function(p) { return cuentaSinc[p] >= 2; }) || !partida.runasBanco.length }
-    ];
-    elegirOpcion('Manipulacion (1 por turno)', ops, function(v) {
-        if (v === 'reemplazo') reemplazarMayor();
-        else if (v === 'orient') orientacionPorRuna();
-        else if (v === 'runa') cambiarRunaSinc(cuentaSinc);
-    }, true);
+    r.reemplazo = bloqueo ? no(bloqueo) : (!partida.mayores.length || !partida.mayoresMazo.length ? no('No hay Mayores que reemplazar') :
+        (faltan > comodin ? no('Necesitas 1 carta de cada palo' + (comodin ? ' (Wyrd cubre 1)' : '')) : { ok: true }));
+    r.orient = bloqueo ? no(bloqueo) : (!j.runa ? no('No tienes Runa que descartar') : (!partida.mayores.length ? no('No hay Mayores') : { ok: true }));
+    r.runa = bloqueo ? no(bloqueo) : (!j.runa ? no('No tienes Runa') :
+        (!LISTA_PALOS.some(function(p) { return cuentaSinc[p] >= 2; }) ? no('Necesitas 2 cartas del mismo palo en Sincronia') :
+        (!partida.runasBanco.length ? no('No quedan runas en el banco') : { ok: true })));
+    r.cuentaSinc = cuentaSinc;
+    return r;
 }
+function ejecutarManipulacion(tipo) {
+    var est = estadoManipulacion();
+    if (!est[tipo] || !est[tipo].ok) { showNotice(est[tipo] ? est[tipo].motivo : 'No disponible.', 'Manipulacion'); return; }
+    cerrarZoom();
+    if (tipo === 'reemplazo') reemplazarMayor();
+    else if (tipo === 'orient') orientacionPorRuna();
+    else cambiarRunaSinc(est.cuentaSinc);
+}
+window.estadoManipulacion = estadoManipulacion;
+window.ejecutarManipulacion = ejecutarManipulacion;
 
 function elegirMayorIdx(titulo, cb) {
     elegirOpcion(titulo, partida.mayores.map(function(m, i) {
@@ -331,7 +340,6 @@ function cambiarRunaSinc(cuenta) {
         });
     }, true);
 }
-window.abrirControlSincronia = abrirControlSincronia;
 
 // ===== HABILIDADES (Mayores activos y poderes de runa) =====
 function elegirDado(titulo, filtro, cb) {
@@ -391,6 +399,32 @@ function intercambioDados(j) {
 window.cartasElegiblesRival = cartasElegiblesRival;
 window.elegirCartaDeRival = elegirCartaDeRival;
 
+// ===== COMPRAR UN D6: 10 PV + descartar 1 carta del palo asignado al Mayor de esta ronda =====
+function comprarD6() {
+    if (!tengoProgreso() || !partida.iniciada || partida.fin) return;
+    if (!esMiTurno()) { showNotice('Solo puedes comprar dados en tu turno.', 'Comprar D6'); return; }
+    var j = J(myId);
+    if (j.pv < 10) { showNotice('Necesitas 10 PV para comprar un D6 (tienes ' + j.pv + ').', 'Comprar D6'); return; }
+    if (j.pool.length >= MAX_DADOS) { showNotice('Tu pool ya tiene el maximo de ' + MAX_DADOS + ' dados.', 'Comprar D6'); return; }
+    var deRonda = partida.mayores.filter(function(m) { return m.ronda === partida.ronda; });
+    var m = deRonda[deRonda.length - 1];
+    if (!m) { showNotice('No hay un Arcano Mayor revelado esta ronda.', 'Comprar D6'); return; }
+    var palos = MAYORES[m.n].palos[0] === 'todos' ? LISTA_PALOS : MAYORES[m.n].palos;
+    var cartas = cartasMano(j).filter(function(id) { return palos.indexOf(MENORES[id].palo) !== -1; });
+    var nombres = palos.map(function(p) { return PALOS[p].nombre; }).join(' / ');
+    if (!cartas.length) { showNotice('Necesitas una carta de ' + nombres + ' (palo de ' + MAYORES[m.n].nombre + ', el Mayor de esta ronda) para descartarla.', 'Comprar D6'); return; }
+    elegirCartas('Comprar D6: 10 PV y descartar 1 carta de ' + nombres, cartas, 1, false, function(sel) {
+        if (!sel || !sel.length) return;
+        if (!descartarCarta(myId, sel[0], 'voluntario')) return;
+        cambiarPv(myId, -10);
+        j.pool.push('d6');
+        if (!partida.turno.tirado) nuevoDado(j, 'd6', {});   // si aun no tiraste, el dado nuevo cuenta ya este turno
+        logReg(nom(myId) + ' compra un D6 (10 PV y descarta ' + MENORES[sel[0]].nombre + ')' + (partida.turno.tirado ? '; lo usara desde el proximo turno.' : '; tiralo e indica su resultado.'));
+        commit();
+    }, true);
+}
+window.comprarD6 = comprarD6;
+
 function listarHabilidades() {
     var j = J(myId), t = partida.turno, lista = [];
     if (!j || !esMiTurno() || !t) return lista;
@@ -410,6 +444,30 @@ function listarHabilidades() {
                 commit();
             }, true);
         });
+    });
+    if (tienePasiva(myId, 9, false)) add('El Ermitano: elige cartas del Centro y roba 1 carta del mazo por cada una (1/turno, solo antes de tirar)', !tirado && !t.m9 && j.act.length <= 3 && partida.centro.length > 0, function() {
+        elegirCartas('Cartas del Centro que escoges (cada una te da 1 carta del mazo)', partida.centro, partida.centro.length, true, function(sel) {
+            if (!sel || !sel.length) return;
+            sel.forEach(function(id) { var i = partida.centro.indexOf(id); if (i !== -1) { partida.centro.splice(i, 1); partida.descarte.push(id); } });
+            var rob = robarAMano(myId, sel.length);
+            reponerCentro(); t.m9 = true;
+            logReg(nom(myId) + ' escoge ' + sel.length + ' carta(s) del Centro y roba ' + rob.length + ' del mazo (El Ermitano).');
+            commit();
+        }, true);
+    }, tirado ? 'solo antes de tirar los dados' : '');
+    if (tienePasiva(myId, 21, false)) add('El Mundo: relanzar tu D20 y escoger el resultado (1/turno)', tirado && !!d20De(j) && !t.mundo, function() {
+        var dd = d20De(j);
+        var ops = []; for (var q = 1; q <= 20; q++) ops.push({ valor: q, texto: String(q) });
+        elegirOpcion('Relanzas tu D20: que salio?', ops, function(v) {
+            if (v === null) return;
+            var actual = valorDado(dd);
+            elegirOpcion('Que resultado conservas?', [{ valor: 'a', texto: 'El anterior (' + actual + ')' }, { valor: 'n', texto: 'El nuevo (' + v + ')' }], function(c) {
+                if (!c) return;
+                if (c === 'n') { dd.v = v; dd.mod = j.d20Bono || 0; }
+                t.mundo = true; registrarD20(j, dd);
+                logReg(nom(myId) + ' relanza su D20 (' + v + ') y conserva ' + valorDado(dd) + ' (El Mundo).'); commit();
+            }, false, 2);
+        }, true, 5);
     });
     if (tienePasiva(myId, 12, false)) add('El Colgado: descartar 1 de Sincronia y robar 2 cartas (1/turno)', !t.m12 && j.sinc.length > 0, function() {
         elegirMiCarta('Carta de Sincronia a descartar', j.sinc, function(id) {

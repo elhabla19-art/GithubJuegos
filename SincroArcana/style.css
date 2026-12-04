@@ -757,3 +757,11 @@ h1 { font-size: 2rem; font-weight: 800; letter-spacing: 2px; text-transform: upp
 .btn-reserva { background: #0e3b3b; border: 2px solid #2ec4b6; color: #7ff0e4; flex: none; padding: 8px 12px; font-weight: bold; }
 
 .iconos-inline { display: inline-flex; gap: 3px; vertical-align: middle; }
+
+/* Ordenar: iconos de palo junto al boton */
+.orden-iconos { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 8px; background: #1a1a2e; border: 1px solid var(--border-color); border-radius: 10px; }
+.orden-etiqueta { font-size: .75rem; color: var(--text-muted); }
+.orden-btn { width: 40px; height: 40px; border-radius: 10px; border: 2px solid var(--border-color); background: #23234a; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; color: var(--text-main); }
+.orden-btn.sel { border-color: var(--color-accent); box-shadow: 0 0 8px rgba(242,207,29,.6); }
+.manip-motivo { font-size: .72rem; color: var(--text-muted); text-align: center; margin: -4px 0 2px; }
+.zoom-acciones .modal-btn:disabled { opacity: .45; cursor: not-allowed; }

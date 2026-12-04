@@ -62,12 +62,30 @@ function abrirZoomMayor(n) {
 }
 
 function abrirZoomRuna(n) {
-    var r = RUNAS[n];
-    var inf = (tengoProgreso() && J(myId).runa === n) ? infoTruco() : null;
-    var h = '<div class="runa-grande">' + r.simbolo + '</div><div class="zoom-nombre">' + escaparHtml(r.nombre) + ' <small>' + r.grupo + '</small></div>' +
-        '<div class="zoom-stats"><span>Pasivo:</span> ' + escaparHtml(r.pasivo) + '</div>' +
-        '<div class="zoom-stats ' + (inf && inf.listo ? 'hab-activa' : '') + '"><span>Potenciar con el D20 (1/turno, ' + reqD20Texto(n) + '):</span> ' + escaparHtml(r.truco) + '</div>';
-    abrirModalZoom(h + '<button class="modal-btn btn-outline" id="zCerrar">Cerrar</button>');
+    var r = n ? RUNAS[n] : null;
+    var mia = tengoProgreso() && (J(myId).runa || 0) === (n || 0);
+    var inf = (r && mia) ? infoTruco() : null;
+    var h = r
+        ? '<div class="runa-grande">' + r.simbolo + '</div><div class="zoom-nombre">' + escaparHtml(r.nombre) + ' <small>' + r.grupo + '</small></div>' +
+          '<div class="zoom-stats"><span>Pasivo:</span> ' + escaparHtml(r.pasivo) + '</div>' +
+          '<div class="zoom-stats ' + (inf && inf.listo ? 'hab-activa' : '') + '"><span>Potenciar con el D20 (1/turno, ' + reqD20Texto(n) + '):</span> ' + escaparHtml(r.truco) + '</div>'
+        : '<div class="runa-grande">\u2205</div><div class="zoom-nombre">Sin runa</div>' +
+          '<div class="zoom-stats">No tienes los beneficios pasivos de una runa. Para recuperarla saca un 20 natural en tu D20 (cara del dado, sin modificadores) o usa la Nueve de Copas.</div>';
+    var botones = '';
+    if (mia) {
+        // Manipulacion de Mayores y de tu runa (1 por turno): cuesta cartas o la propia runa
+        var est = estadoManipulacion();
+        var fila = function(key, texto) {
+            return '<button class="modal-btn btn-outline" id="zManip_' + key + '"' + (est[key].ok ? '' : ' disabled') + '>' + texto + '</button>' +
+                (est[key].ok ? '' : '<span class="manip-motivo">' + escaparHtml(est[key].motivo) + '</span>');
+        };
+        botones = '<div class="zoom-acciones"><div class="zoom-stats"><span>Manipulacion (1/turno)</span></div>' +
+            fila('reemplazo', 'Reemplazar: \u22121 carta de cada palo') +
+            fila('orient', 'Orientaci\u00f3n: Descarta Runa') +
+            fila('runa', 'Cambiar Runa: \u22122 cartas del mismo palo') + '</div>';
+    }
+    abrirModalZoom(h + botones + '<button class="modal-btn btn-outline" id="zCerrar">Cerrar</button>');
+    ['reemplazo', 'orient', 'runa'].forEach(function(k) { on('zManip_' + k, function() { ejecutarManipulacion(k); }); });
     on('zCerrar', cerrarZoom);
 }
 

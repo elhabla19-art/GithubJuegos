@@ -3,11 +3,14 @@
 // Cada carta es una lista de operaciones (js/datos.js). Se ejecutan en orden en el
 // cliente del jugador activo; las que piden una decision abren un selector.
 
-var OPS_CON_RIVAL = { dar: 1, rivalDesc: 1, rivalPv: 1, robaSinc: 1, robaAct: 1, robaMano: 1, robaRuna: 1 };
+var OPS_CON_RIVAL = { dar: 1, rivalDesc: 1, rivalPv: 1, robaSinc: 1, robaAct: 1, robaMano: 1, robaRuna: 1,
+    swapRival: 1, rivalUnaActivacion: 1, rivalSinDado: 1, rivalPalo: 1, reduceDadoRival: 1, robaD6r: 1, robaDadoRival: 1,
+    destruyeDadoRival: 1, descartaDadosRival: 1 };
+var SIN_TOPE = false;   // Kaunaz (truco): la proxima activacion ignora los "tope 10" 
 
 function valorFormula(f, mag) {
     if (f.fix !== undefined) return f.fix;
-    if (f.full) return Math.min(mag, 10);
+    if (f.full) return SIN_TOPE ? mag : Math.min(mag, 10);
     return Math.ceil(mag / f.div) + (f.plus || 0);
 }
 
@@ -49,16 +52,31 @@ function ejecutarOps(pid, ops, mag, rival, i, cb) {
             logReg(nom(rival) + ' pierde ' + perd + ' PV por efecto de ' + nom(pid) + '.');
             return sig();
         }
-        case 'd6rTemp': {
-            j.reservaTemp = (j.reservaTemp || 0) + op.n;
+        case 'd6r': {
+            var antesR = j.reserva;
+            j.reserva = Math.min(j.reservaMax, j.reserva + op.n);
             sincronizarDadosReserva(j);
-            logReg(nom(pid) + ' gana ' + op.n + ' D6r temporal(es) (duran la ronda): tiralos e indica su resultado.');
+            logReg(nom(pid) + ' gana ' + (j.reserva - antesR) + ' D6r (' + j.reserva + '/' + j.reservaMax + ').');
             return sig();
         }
-        case 'estab': {
-            ganarD6r(j, op.n);
+        case 'd6rMax': {
+            j.reservaMax = Math.max(j.reservaMax, 4);
+            j.reserva = Math.min(j.reservaMax, j.reserva + 1);
             sincronizarDadosReserva(j);
-            logReg(nom(pid) + ' gana ' + op.n + ' D6r (reserva ' + j.reserva + '/' + j.reservaMax + ', el tope sube).');
+            logReg(nom(pid) + ' gana 1 D6r permanente: su reserva maxima es ' + j.reservaMax + '.');
+            return sig();
+        }
+        case 'poolTempRonda': {
+            j.poolExtra.push('d6');
+            if (partida.turno && partida.turno.pid === pid) nuevoDado(j, 'd6', { temp: true });
+            logReg(nom(pid) + ' gana 1 D6 temporal para la ronda (tiralo e indica su resultado).');
+            return sig();
+        }
+        case 'poolMas': {
+            if (j.pool.length >= MAX_DADOS) { logReg(nom(pid) + ' ya tiene el maximo de ' + MAX_DADOS + ' dados en su pool.'); return sig(); }
+            j.pool.push('d6');
+            if (partida.turno && partida.turno.pid === pid) nuevoDado(j, 'd6', {});
+            logReg(nom(pid) + ' anade 1 D6 a su pool de forma permanente (tiralo e indica su resultado).');
             return sig();
         }
         case 'limAct': {
@@ -67,19 +85,92 @@ function ejecutarOps(pid, ops, mag, rival, i, cb) {
             return sig();
         }
         case 'mejoraDado': {
-            var cand = [];
-            j.pool.forEach(function(t, i) { if (carasDe(t) < 12) cand.push({ valor: i, texto: t.toUpperCase() + ' > ' + ('d' + siguienteTamano(carasDe(t))).toUpperCase() + '  (dado ' + (i + 1) + ')' }); });
-            if (!cand.length) { logReg(nom(pid) + ' no tiene dados que mejorar.'); return sig(); }
-            elegirOpcion('Mejora 1 dado de tu pool', cand, function(i) {
-                if (i === null) return sig();
-                var de = j.pool[i]; j.pool[i] = 'd' + siguienteTamano(carasDe(de));
-                logReg(nom(pid) + ' mejora un ' + de.toUpperCase() + ' a ' + j.pool[i].toUpperCase() + ' (permanente).');
-                sig();
-            }, false);
-            return;
+            var quedan = op.n || 1;
+            var mejorar = function() {
+                var cand = [];
+                j.pool.forEach(function(t, i) { if (carasDe(t) < 12) cand.push({ valor: i, texto: t.toUpperCase() + ' > ' + ('d' + siguienteTamano(carasDe(t))).toUpperCase() + '  (dado ' + (i + 1) + ')' }); });
+                if (quedan <= 0 || !cand.length) { if (!cand.length && quedan > 0) logReg(nom(pid) + ' no tiene mas dados que mejorar.'); return sig(); }
+                elegirOpcion('Mejora 1 dado de tu pool' + ((op.n || 1) > 1 ? ' (' + quedan + ' por mejorar)' : ''), cand, function(i) {
+                    if (i === null) return sig();
+                    var de = j.pool[i]; j.pool[i] = 'd' + siguienteTamano(carasDe(de));
+                    logReg(nom(pid) + ' mejora un ' + de.toUpperCase() + ' a ' + j.pool[i].toUpperCase() + ' (permanente).');
+                    quedan--; mejorar();
+                }, false);
+            };
+            return mejorar();
+        }
+        case 'reiniciaCentro': {
+            partida.mazo = mezclar(partida.mazo.concat(partida.centro));
+            partida.centro = [];
+            reponerCentro();
+            logReg(nom(pid) + ' devuelve las cartas del Centro al mazo y coloca cartas nuevas.');
+            return sig();
+        }
+        case 'swapRival': return forzarIntercambioManos(pid, rival, op.n, !!op.elige, sig);
+        case 'rivalUnaActivacion': {
+            J(rival).efRonda.unaActivacion = true;
+            logReg(nom(rival) + ' solo podra activar 1 carta por turno hasta terminar la ronda.');
+            return sig();
+        }
+        case 'rivalSinDado': {
+            if (protegidoDados(rival)) { logReg(nom(rival) + ' protege sus dados (Nauthiz): el efecto no se aplica.'); return sig(); }
+            J(rival).ef.sinDado = (J(rival).ef.sinDado || []).concat(op.tam);
+            logReg(nom(rival) + ' no podra usar dados D' + op.tam.join('/D') + ' en su proximo turno.');
+            return sig();
+        }
+        case 'rivalPalo': {
+            var palosM = palosUltimoMayor();
+            if (!palosM) { logReg('El ultimo Arcano Mayor es de todos los palos: el efecto no tiene restriccion.'); return sig(); }
+            if (op.modo === 'solo') J(rival).ef.soloPalos = palosM; else J(rival).ef.noPalos = palosM;
+            logReg(nom(rival) + (op.modo === 'solo' ? ' solo podra activar cartas de ' : ' no podra activar cartas de ') + palosM.map(function(p) { return PALOS[p].nombre; }).join(' / ') + ' en su proximo turno.');
+            return sig();
+        }
+        case 'robaD6r': {
+            if (protegidoRobo(rival, 'dados')) { logReg(nom(rival) + ' esta protegido contra robos de dados.'); return sig(); }
+            if (J(rival).reserva <= 0) { logReg(nom(rival) + ' no tiene D6r que robar.'); return sig(); }
+            J(rival).reserva--; j.reserva = Math.min(j.reservaMax, j.reserva + 1);
+            j.ronda.robaDado = true;
+            sincronizarDadosReserva(j);
+            logReg(nom(pid) + ' roba 1 D6r a ' + nom(rival) + '.');
+            return sig();
+        }
+        case 'reduceDadoRival':
+        case 'robaDadoRival':
+        case 'destruyeDadoRival':
+        case 'descartaDadosRival': {
+            var rj3 = J(rival), robar = op.op === 'robaDadoRival';
+            if (robar ? protegidoRobo(rival, 'dados') : protegidoDados(rival)) { logReg(nom(rival) + ' protege sus dados: el efecto no se aplica.'); return sig(); }
+            var veces = op.op === 'descartaDadosRival' ? op.n : 1, hechas = 0;
+            var elegirDado3 = function() {
+                var cand = [];
+                rj3.pool.forEach(function(t, i) { if (op.op !== 'reduceDadoRival' || carasDe(t) > 4) cand.push({ valor: i, texto: t.toUpperCase() + ' de ' + nom(rival) + ' (dado ' + (i + 1) + ')' }); });
+                if (hechas >= veces || !cand.length) return sig();
+                elegirOpcion('Elige un dado del pool de ' + nom(rival), cand, function(i) {
+                    if (i === null) return sig();
+                    var tp = rj3.pool[i];
+                    if (op.op === 'reduceDadoRival') {
+                        var idx = ESCALA_DADOS.indexOf(carasDe(tp)); rj3.pool[i] = 'd' + ESCALA_DADOS[Math.max(0, idx - 1)];
+                        logReg(nom(pid) + ' reduce un ' + tp.toUpperCase() + ' de ' + nom(rival) + ' a ' + rj3.pool[i].toUpperCase() + '.');
+                    } else {
+                        rj3.pool.splice(i, 1); rj3.poolPerdidos.push(tp);
+                        if (robar) {
+                            j.poolExtra.push(tp); j.ronda.robaDado = true;
+                            if (partida.turno && partida.turno.pid === pid) nuevoDado(j, tp, { temp: true });
+                            logReg(nom(pid) + ' roba un ' + tp.toUpperCase() + ' a ' + nom(rival) + ' hasta el final de la ronda.');
+                        } else if (op.op === 'descartaDadosRival') {
+                            j.reserva = Math.min(j.reservaMax, j.reserva + 1); sincronizarDadosReserva(j);
+                            logReg(nom(rival) + ' pierde un ' + tp.toUpperCase() + ' hasta el final de la ronda y ' + nom(pid) + ' gana 1 D6r.');
+                        } else {
+                            logReg(nom(pid) + ' destruye un ' + tp.toUpperCase() + ' de ' + nom(rival) + ' hasta el final de la ronda.');
+                        }
+                    }
+                    hechas++; elegirDado3();
+                }, true);
+            };
+            return elegirDado3();
         }
         case 'mazo': {
-            var n = op.n !== undefined ? op.n : (op.div ? Math.ceil(mag / op.div) : Math.min(mag, 10));
+            var n = op.n !== undefined ? op.n : (op.div ? Math.ceil(mag / op.div) : (SIN_TOPE ? mag : Math.min(mag, 10)));
             var rob = robarAMano(pid, n);
             logReg(nom(pid) + ' roba ' + rob.length + ' carta(s) del mazo.');
             return sig();

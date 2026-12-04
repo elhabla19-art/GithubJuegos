@@ -1,178 +1,158 @@
 // js/trucos.js
 // ===== TRUCOS DEL D20 PERSONAL ("Potenciar", 1 por turno) =====
 // El D20 no se usa para tomar ni activar cartas: solo para el truco de la runa, y solo si su resultado
-// cumple el Requisito D20 de esa runa (ver REQ_D20 en datos.js). Gastan el D20 (queda usado) solo los
-// trucos que lo usan como dado de Toma o Activacion (Thurisaz, Perth, Raidho).
+// cumple el Requisito D20 de esa runa (ver REQ_D20 en datos.js).
+// Los efectos "el rival no puede..." se guardan en el rival (j.ef) y duran hasta el final de su proximo turno;
+// las protecciones (j.prot) duran hasta el inicio de tu siguiente turno.
 
 function d20De(j) { return j.dados.filter(function(d) { return d.personal; })[0] || null; }
 function registrarD20(j, d) {
     j.d20Ult = valorDado(d);
     j.ronda.d20Max = Math.max(j.ronda.d20Max || 0, valorDado(d));
 }
-function sumarAlD20(d, delta) { d.mod = (d.mod || 0) + delta; }
 function mayorOpciones(filtro) {
     return partida.mayores.map(function(m, i) {
         return { valor: i, texto: MAYORES[m.n].nombre + ' (' + (m.inv ? 'Invertido' : 'Normal') + ')', disabled: !filtro(m) };
     });
 }
-function tomarGratisDelCentro(j, d, t, fin, quien) {
-    elegirCartas('Elige la carta del Centro', partida.centro, 1, false, function(sel) {
-        if (!sel || !sel.length) return;
-        var i = partida.centro.indexOf(sel[0]);
-        if (i === -1) return;
-        partida.centro.splice(i, 1);
-        var z = colocarCarta(j, sel[0], null);   // Activacion primero
-        reponerCentro();
-        d.usado = true; t.acciones++; t.jugadas++;
-        logReg(nom(myId) + ' toma ' + MENORES[sel[0]].nombre + ' del Centro con el D20 (' + quien + ', a ' + (z === 'act' ? 'Activacion' : 'Sincronia') + ').');
-        fin();
-    }, true);
-}
-function forzarMayorNormal(j, d, t, fin, quien) {
-    elegirOpcion('Mayor a forzar a Normal', mayorOpciones(function(m) { return m.inv; }), function(i) {
-        if (i === null) return;
-        partida.mayores[i].inv = false;
-        logReg(nom(myId) + ' fuerza ' + MAYORES[partida.mayores[i].n].nombre + ' a Normal (' + quien + ').');
-        fin();
-    }, true);
-}
-function intercambiarConCentro(j, d, t, fin, quien) {
-    elegirCartas('Carta tuya a cambiar', cartasMano(j), 1, false, function(a) {
-        if (!a || !a.length) return;
-        elegirCartas('Carta del Centro que recibes', partida.centro, 1, false, function(b) {
-            if (!b || !b.length) return;
-            var zona = quitarCartaDeMano(j, a[0]);
-            if (!zona) return;
-            partida.centro.splice(partida.centro.indexOf(b[0]), 1);
-            partida.centro.push(a[0]);
-            colocarCarta(j, b[0], zona);
-            logReg(nom(myId) + ' cambia ' + MENORES[a[0]].nombre + ' por ' + MENORES[b[0]].nombre + ' del Centro (' + quien + ').');
-            fin();
-        }, true);
-    }, true);
-}
-// Das 1 carta a un rival y robas 1 de su mano (tu eliges tu carta, el jugador y su carta)
-function intercambioForzado(j, fin, quien) {
-    elegirCartas(quien + ': que carta tuya das?', cartasMano(j), 1, false, function(sel) {
-        if (!sel || !sel.length) return;
-        elegirRival(quien + ': con que jugador intercambias?', function(rv) {
-            if (!rv) return;
-            elegirCartaDeRival(rv, quien + ': que carta recibes?', false, false, function(c) {
-                if (!quitarCartaDeMano(j, sel[0]) || !quitarCartaDeMano(J(rv), c)) return;
-                colocarCarta(J(rv), sel[0], null);
-                colocarCarta(j, c, null);
-                logReg(nom(myId) + ' entrega ' + MENORES[sel[0]].nombre + ' a ' + nom(rv) + ' y recibe ' + MENORES[c].nombre + ' (' + quien + ').');
-                fin();
-            });
-        });
-    }, true);
-}
-function convertirAD12(j, d, fin, restr, quien, bono) {
-    d.v = Math.min(valorDado(d), 12); d.mod = bono || 0; d.t = 'd12';
-    if (restr) d.restr = restr;
+function convertirAD12(j, d, fin, quien) {
+    d.v = Math.min(valorDado(d), 12); d.mod = 0; d.t = 'd12';
     logReg(nom(myId) + ' convierte su D20 en un D12 con resultado ' + valorDado(d) + ' (' + quien + ').');
     fin();
+}
+function conRival(titulo, cb) { elegirRival(titulo, function(rv) { if (rv) cb(rv); }); }
+function dadosPoolValorados(j, excluirId) {
+    return j.dados.filter(function(x) { return !x.res && x.t !== 'd20' && !x.personal && x.id !== excluirId && x.v !== null && x.v !== undefined; });
 }
 
 var TRUCOS = {
     1: { cond: function() { return null; },
-         run: function(j, d, t, fin) {
-             elegirOpcion('Fehu: que quieres hacer?', [
-                 { valor: 'normal', texto: 'Forzar un Mayor a Normal', disabled: !partida.mayores.some(function(m) { return m.inv; }) },
-                 { valor: 'runa', texto: 'Proteger mi Runa de ser robada esta ronda' }
-             ], function(v) {
-                 if (!v) return;
-                 if (v === 'runa') { j.runaProt = true; logReg(nom(myId) + ' protege su Runa esta ronda (Fehu).'); fin(); }
-                 else forzarMayorNormal(j, d, t, fin, 'Fehu');
-             }, true);
-         } },
+         run: function(j, d, t, fin) { j.prot.robo = true; logReg(nom(myId) + ': sus dados y cartas no pueden ser robados hasta su proximo turno (Fehu).'); fin(); } },
     2: { cond: function(j, d) { return d.t === 'd20' ? null : 'El D20 ya es un D12.'; },
-         run: function(j, d, t, fin) { convertirAD12(j, d, fin, null, 'Uruz'); } },
-    3: { cond: function() { return partida.centro.length ? null : 'El Centro esta vacio.'; },
-         run: function(j, d, t, fin) { tomarGratisDelCentro(j, d, t, fin, 'Thurisaz'); } },
-    4: { cond: function(j, d) { return d.t !== 'd20' ? 'El D20 ya es un D12.' : (j.act.length ? null : 'No tienes cartas en Activacion.'); },
-         run: function(j, d, t, fin) { convertirAD12(j, d, fin, 'act', 'Ansuz: solo activa 1 carta'); } },
-    5: { cond: function(j, d, t) { return elegiblesRaidho(j, d, t).length ? null : 'Ninguna carta de tu Activacion (Umbral D10+) se puede activar con este D20.'; },
+         run: function(j, d, t, fin) { convertirAD12(j, d, fin, 'Uruz: usalo en una Toma o Activacion'); } },
+    3: { cond: function(j, d, t) { return (t.tomadas || 0) >= 3 ? 'Ya tomaste 3 cartas este turno.' : (partida.centro.length ? null : 'El Centro esta vacio.'); },
          run: function(j, d, t, fin) {
-             var lista = elegiblesRaidho(j, d, t);
-             elegirCartas('Carta de Umbral D10+ a activar con el D20', lista, 1, false, function(sel) {
+             elegirCartas('Elige la carta del Centro (sin gastar dado de Toma)', partida.centro, 1, false, function(sel) {
                  if (!sel || !sel.length) return;
-                 t.truco = true;
-                 ejecutarActivacion(sel[0], d, null);   // gasta el D20, ignora el Umbral y publica el resultado
+                 var i = partida.centro.indexOf(sel[0]);
+                 if (i === -1) return;
+                 partida.centro.splice(i, 1);
+                 var z = colocarCarta(j, sel[0], null);
+                 reponerCentro();
+                 t.acciones++; t.jugadas++; t.tomadas = (t.tomadas || 0) + 1;
+                 logReg(nom(myId) + ' toma ' + MENORES[sel[0]].nombre + ' del Centro sin gastar dado (Thurisaz, a ' + (z === 'act' ? 'Activacion' : 'Sincronia') + ').');
+                 fin();
              }, true);
          } },
-    6: { cond: function(j, d) { return valorDado(d) < 20 ? null : 'El D20 ya vale 20.'; },
-         run: function(j, d, t, fin) { var c = valorDado(d); sumarAlD20(d, Math.min(20, c * 2) - c); registrarD20(j, d); logReg(nom(myId) + ' duplica su D20: ' + valorDado(d) + ' (Kaunaz).'); fin(); } },
-    7: { cond: function(j) { return cartasMano(j).length && rivalesDe(myId).length ? null : 'Necesitas una carta y un rival.'; },
-         run: function(j, d, t, fin) { intercambioForzado(j, fin, 'Gebo'); } },
-    8: { cond: function(j, d) { return d.t === 'd20' ? null : 'El D20 ya es un D12.'; },
-         run: function(j, d, t, fin) { convertirAD12(j, d, fin, null, 'Wunjo, +2 aplicado', 2); } },
-    9: { cond: function(j, d) { return j.dados.some(function(x) { return x.id !== d.id && !x.res && x.v !== null && x.v !== undefined; }) ? null : 'No hay otro dado del pool con resultado.'; },
+    4: { cond: function(j) { return j.act.length ? null : 'No tienes cartas en Activacion.'; },
          run: function(j, d, t, fin) {
-             elegirDado('Dado cuyo resultado copias en el D20', function(x) { return x.id !== d.id; }, function(src) {
-                 var c = valorDado(d); sumarAlD20(d, valorDado(src) - c); registrarD20(j, d);
-                 logReg(nom(myId) + ' copia un resultado en su D20: ' + valorDado(d) + ' (Hagalaz).'); fin();
+             elegirCartas('Carta cuyo Umbral sube hasta D12 este turno', j.act, 1, false, function(sel) {
+                 if (!sel || !sel.length) return;
+                 t.umbralExtra[sel[0]] = 12;
+                 logReg(nom(myId) + ' sube el Umbral de ' + MENORES[sel[0]].nombre + ' hasta D12 este turno (Ansuz).'); fin();
+             }, true);
+         } },
+    5: { cond: function() { return rivalesDe(myId).length ? null : 'No hay rivales.'; },
+         run: function(j, d, t, fin) {
+             conRival('Raidho: a que rival?', function(rv) {
+                 if (protegidoDados(rv)) { logReg(nom(rv) + ' protege sus dados (Nauthiz): el efecto no se aplica.'); return fin(); }
+                 J(rv).ef.sinDadoMin = 8;
+                 logReg(nom(rv) + ' no podra usar dados D8 o superiores en su proximo turno (Raidho).'); fin();
+             });
+         } },
+    6: { cond: function(j, d, t) { return t.armado === 'kaunaz' && t.sinTope ? 'Kaunaz ya esta preparado.' : null; },
+         run: function(j, d, t, fin) { t.armado = 'kaunaz'; t.sinTope = true; logReg(nom(myId) + ' prepara Kaunaz: su proxima activacion duplica la Magnitud sin limite.'); fin(); } },
+    7: { cond: function() { return rivalesDe(myId).length ? null : 'No hay rivales.'; },
+         run: function(j, d, t, fin) { conRival('Gebo: a que rival?', function(rv) { forzarIntercambioManos(myId, rv, 1, false, fin); }); } },
+    8: { cond: function(j) { return dadosPoolValorados(j).length ? null : 'No hay dados del pool con resultado.'; },
+         run: function(j, d, t, fin) {
+             elegirDado('Dado de tu pool que recibe +2', function(x) { return x.t !== 'd20'; }, function(x) {
+                 x.mod = (x.mod || 0) + 2;
+                 logReg(nom(myId) + ' suma +2 a un ' + x.t.toUpperCase() + ' con el D20 (Wunjo): ' + valorDado(x) + '.'); fin();
+             });
+         } },
+    9: { cond: function(j) { return dadosPoolValorados(j).length >= 2 ? null : 'Necesitas 2 dados del pool con resultado.'; },
+         run: function(j, d, t, fin) {
+             elegirDado('Dado cuyo resultado copias', function(x) { return x.t !== 'd20'; }, function(src) {
+                 elegirDado('Dado que recibe ese resultado', function(x) { return x.t !== 'd20' && x.id !== src.id; }, function(dest) {
+                     dest.v = valorDado(src); dest.mod = 0;
+                     logReg(nom(myId) + ' copia el resultado ' + dest.v + ' en otro dado (Hagalaz).'); fin();
+                 });
              });
          } },
     10: { cond: function() { return null; },
-          run: function(j, d, t, fin) { j.d20Bono = (j.d20Bono || 0) + 1; j.nauthizOn = true; sumarAlD20(d, 1); registrarD20(j, d); logReg(nom(myId) + ': el D20 gana +1 permanente y seguira subiendo cada ronda (Nauthiz).'); fin(); } },
-    11: { cond: function(j) { return j.ronda.isa ? 'Isa ya bloquea el descarte esta ronda.' : null; },
-          run: function(j, d, t, fin) { j.ronda.isa = true; logReg(nom(myId) + ' bloquea el descarte por dados bajos esta ronda (Isa).'); fin(); } },
-    12: { cond: function() { return partida.centro.length ? null : 'El Centro esta vacio.'; },
+          run: function(j, d, t, fin) { j.prot.dadosEf = true; logReg(nom(myId) + ': sus dados no pueden ser reducidos ni bloqueados por rivales hasta su proximo turno (Nauthiz).'); fin(); } },
+    11: { cond: function() { return null; },
+          run: function(j, d, t, fin) { j.prot.cambio = true; logReg(nom(myId) + ': sus cartas no pueden ser descartadas ni forzadas a cambiar de mano hasta su proximo turno (Isa).'); fin(); } },
+    12: { cond: function() { return partida.mazo.length || partida.descarte.length ? null : 'No quedan cartas.'; },
           run: function(j, d, t, fin) {
-              elegirCartas('Carta del Centro que pasa a tu Sincronia', partida.centro, 1, false, function(sel) {
-                  if (!sel || !sel.length) return;
-                  var i = partida.centro.indexOf(sel[0]);
-                  if (i === -1) return;
-                  partida.centro.splice(i, 1); j.sinc.push(sel[0]); reponerCentro();
-                  logReg(nom(myId) + ' mueve ' + MENORES[sel[0]].nombre + ' del Centro a su Sincronia (Jara).'); fin();
-              }, true);
+              var c = robarMazoCarta();
+              if (!c) return;
+              j.sinc.push(c);
+              logReg(nom(myId) + ' roba 1 carta del mazo y la coloca en su Sincronia (Jara).'); fin();
           } },
-    13: { cond: function() { return partida.centro.length ? null : 'El Centro esta vacio.'; },
-          run: function(j, d, t, fin) { tomarGratisDelCentro(j, d, t, fin, 'Perth'); } },
-    14: { cond: function(j) { return cartasMano(j).length && partida.centro.length ? null : 'Necesitas una carta tuya y una en el Centro.'; },
-          run: function(j, d, t, fin) { intercambiarConCentro(j, d, t, fin, 'Eihwaz'); } },
-    15: { cond: function(j) { return cartasMano(j).length && rivalesDe(myId).length ? null : 'Necesitas una carta y un rival.'; },
-          run: function(j, d, t, fin) { intercambioForzado(j, fin, 'Algiz'); } },
-    16: { cond: function() { return rivalesDe(myId).some(function(id) { return J(id).act.length; }) ? null : 'Ningun rival tiene cartas en Activacion.'; },
+    13: { cond: function() { return rivalesDe(myId).some(function(id) { return J(id).act.length; }) ? null : 'Ningun rival tiene cartas en Activacion.'; },
           run: function(j, d, t, fin) {
-              elegirRival('Sowulo: a que jugador le robas?', function(rv) {
-                  if (!rv) return;
-                  elegirCartaDeRival(rv, 'Sowulo: que carta de Activacion robas?', true, false, function(c) {
-                      robarCartaDeRival(myId, rv, c, 'sinc');
-                      fin();
+              conRival('Perth: a que rival le robas?', function(rv) {
+                  elegirCartaDeRival(rv, 'Perth: que carta de Activacion robas?', true, false, function(c) {
+                      robarCartaDeRival(myId, rv, c, 'sinc'); fin();
                   });
               });
           } },
-    17: { cond: function(j) { return cartasMano(j).length ? null : 'No tienes cartas.'; },
+    14: { cond: function() { return palosUltimoMayor() ? (rivalesDe(myId).length ? null : 'No hay rivales.') : 'El ultimo Mayor es de todos los palos: no hay restriccion posible.'; },
           run: function(j, d, t, fin) {
-              elegirCartas('Carta a mover entre manos', cartasMano(j), 1, false, function(sel) {
+              conRival('Eihwaz: a que rival?', function(rv) {
+                  J(rv).ef.soloPalos = palosUltimoMayor();
+                  logReg(nom(rv) + ' solo podra activar cartas de ' + J(rv).ef.soloPalos.map(function(p) { return PALOS[p].nombre; }).join(' / ') + ' en su proximo turno (Eihwaz).'); fin();
+              });
+          } },
+    15: { cond: function() { return rivalesDe(myId).length ? null : 'No hay rivales.'; },
+          run: function(j, d, t, fin) {
+              conRival('Algiz: a que rival?', function(rv) {
+                  var c = azar(J(rv).sinc);
+                  if (c) descartarDeRival(myId, rv, c); else logReg(nom(rv) + ' no tiene cartas en Sincronia.');
+                  if (J(rv).reserva > 0 && !protegidoRobo(rv, 'dados')) {
+                      J(rv).reserva--; j.reserva = Math.min(j.reservaMax, j.reserva + 1); sincronizarDadosReserva(j);
+                      logReg(nom(myId) + ' roba 1 D6r a ' + nom(rv) + ' (Algiz).');
+                  }
+                  fin();
+              });
+          } },
+    16: { cond: function() { return rivalesDe(myId).some(function(id) { return J(id).act.length; }) ? null : 'Ningun rival tiene cartas en Activacion.'; },
+          run: function(j, d, t, fin) {
+              conRival('Sowulo: a que rival le robas?', function(rv) {
+                  elegirCartaDeRival(rv, 'Sowulo: que carta de Activacion robas?', true, false, function(c) {
+                      robarCartaDeRival(myId, rv, c, 'act'); fin();
+                  });
+              });
+          } },
+    17: { cond: function() { return rivalesDe(myId).length ? null : 'No hay rivales.'; },
+          run: function(j, d, t, fin) { conRival('Teiwaz: a que rival?', function(rv) { forzarIntercambioManos(myId, rv, 2, false, fin); }); } },
+    18: { cond: function() { return null; },
+          run: function(j, d, t, fin) { j.limRonda = (j.limRonda || 0) + 1; logReg(nom(myId) + ' aumenta su limite de Activacion en 1 hasta el final de la ronda (Berkana).'); fin(); } },
+    19: { cond: function() { return null; },
+          run: function(j, d, t, fin) { nuevoDado(j, 'd6', { temp: true }); logReg(nom(myId) + ' tira 1 D6 extra (Ehwaz): indica su resultado.'); fin(); } },
+    20: { cond: function() { return rivalesDe(myId).length ? null : 'No hay rivales.'; },
+          run: function(j, d, t, fin) {
+              conRival('Mannaz: a que rival?', function(rv) {
+                  if (protegidoDados(rv)) { logReg(nom(rv) + ' protege sus dados (Nauthiz): el efecto no se aplica.'); return fin(); }
+                  J(rv).ef.sinDado = (J(rv).ef.sinDado || []).concat([4]);
+                  logReg(nom(rv) + ' no podra usar dados D4 en su proximo turno (Mannaz).'); fin();
+              });
+          } },
+    21: { cond: function() { return partida.descarte.length ? null : 'El descarte esta vacio.'; },
+          run: function(j, d, t, fin) {
+              elegirCartas('Carta del descarte que recuperas', partida.descarte, 1, false, function(sel) {
                   if (!sel || !sel.length) return;
-                  var enAct = j.act.indexOf(sel[0]) !== -1;
-                  j.limRonda = (j.limRonda || 0) + 1;   // +1 al limite de Activacion esta ronda
-                  quitarCartaDeMano(j, sel[0]);
-                  if (enAct) j.sinc.push(sel[0]); else j.act.push(sel[0]);
-                  logReg(nom(myId) + ' mueve ' + MENORES[sel[0]].nombre + ' y suma +1 a su limite de Activacion esta ronda (Teiwaz).'); fin();
+                  var i = partida.descarte.indexOf(sel[0]);
+                  if (i === -1) return;
+                  partida.descarte.splice(i, 1); colocarCarta(j, sel[0], null);
+                  logReg(nom(myId) + ' recupera ' + MENORES[sel[0]].nombre + ' del descarte (Laguz).'); fin();
               }, true);
           } },
-    18: { cond: function(j) { return cartasMano(j).length && partida.centro.length ? null : 'Necesitas una carta tuya y una en el Centro.'; },
-          run: function(j, d, t, fin) { intercambiarConCentro(j, d, t, fin, 'Berkana'); } },
-    19: { cond: function() { return null; },
+    22: { cond: function() { return partida.mayores.length ? null : 'No hay Mayores en mesa.'; },
           run: function(j, d, t, fin) {
-              var ops = []; for (var i = 1; i <= 20; i++) ops.push({ valor: i, texto: String(i) });
-              elegirOpcion('Segunda tirada del D20: que salio?', ops, function(v) {
-                  if (v === null) return;
-                  if (v > valorDado(d)) { d.v = v; d.mod = j.d20Bono || 0; }
-                  registrarD20(j, d);
-                  logReg(nom(myId) + ' tira el D20 otra vez (' + v + ') y conserva ' + valorDado(d) + ' (Ehwaz).'); fin();
-              }, true, 5);
-          } },
-    20: { cond: function() { return null; },
-          run: function(j, d, t, fin) { d.v = null; d.mod = 0; logReg(nom(myId) + ' relanza su D20 (Mannaz): indica el nuevo resultado.'); fin(); } },
-    21: { pasivo: true, cumple: function() { return false; } },   // Laguz: se relanza solo al confirmar la tirada
-    22: { cond: function() { return partida.mayores.some(function(m) { return m.ronda === partida.ronda; }) ? null : 'Ningun Mayor se revelo esta ronda.'; },
-          run: function(j, d, t, fin) {
-              elegirOpcion('Mayor revelado esta ronda', mayorOpciones(function(m) { return m.ronda === partida.ronda; }), function(i) {
+              elegirOpcion('Mayor cuya orientacion eliges', mayorOpciones(function() { return true; }), function(i) {
                   if (i === null) return;
                   var m = partida.mayores[i];
                   elegirOpcion('Orientacion de ' + MAYORES[m.n].nombre, [{ valor: 'n', texto: 'Normal' }, { valor: 'i', texto: 'Invertida' }], function(o) {
@@ -187,29 +167,20 @@ var TRUCOS = {
               elegirOpcion('Mayor que proteges de ser invertido', mayorOpciones(function(m) { return !m.inv && !m.prot; }), function(i) {
                   if (i === null) return;
                   partida.mayores[i].prot = true;
-                  logReg(nom(myId) + ' protege ' + MAYORES[partida.mayores[i].n].nombre + ' de ser invertido hasta el inicio de la proxima ronda (Dagaz).'); fin();
+                  logReg(nom(myId) + ' protege ' + MAYORES[partida.mayores[i].n].nombre + ' de ser invertido o desactivado durante esta ronda (Dagaz).'); fin();
               }, true);
           } },
     24: { cond: function() { return partida.mayores.some(function(m) { return m.inv; }) ? null : 'No hay Mayores invertidos.'; },
-          run: function(j, d, t, fin) { forzarMayorNormal(j, d, t, fin, 'Othala'); } },
-    25: { cond: function() { return null; },
           run: function(j, d, t, fin) {
-              elegirOpcion('El D20 cuenta como 1 carta de que palo?', LISTA_PALOS.map(function(p) { return { valor: p, texto: PALOS[p].nombre }; }), function(p) {
-                  if (!p) return;
-                  j.d20Palo = p; registrarD20(j, d);
-                  logReg(nom(myId) + ': su D20 cuenta como 1 carta de ' + PALOS[p].nombre + ' (Wyrd).'); fin();
+              elegirOpcion('Mayor a forzar a Normal durante esta ronda', mayorOpciones(function(m) { return m.inv; }), function(i) {
+                  if (i === null) return;
+                  partida.mayores[i].inv = false; partida.mayores[i].prot = true;
+                  logReg(nom(myId) + ' fuerza ' + MAYORES[partida.mayores[i].n].nombre + ' a Normal durante esta ronda (Othala).'); fin();
               }, true);
-          } }
+          } },
+    25: { cond: function() { return null; },
+          run: function(j, d, t, fin) { j.limRonda = (j.limRonda || 0) + 1; logReg(nom(myId) + ' aumenta su limite de Activacion en 1 hasta el final de la ronda (Wyrd).'); fin(); } }
 };
-
-function elegiblesRaidho(j, d, t) {
-    var v = valorDado(d);
-    return j.act.filter(function(id) {
-        var c = MENORES[id];
-        return c.umbral >= 10 && v >= c.act && (t.activadasIds || []).indexOf(id) === -1 && t.bloqCarta !== id &&
-            !(tienePasiva(myId, 2, true) && c.palo === 'copas');
-    });
-}
 
 // Estado del truco para la interfaz: { rune, texto, req, listo, auto, motivo }
 function infoTruco() {
@@ -220,12 +191,11 @@ function infoTruco() {
     var tr = TRUCOS[j.runa];
     r.rune = j.runa; r.texto = fmtD(RUNAS[j.runa].truco); r.req = reqD20Texto(j.runa);
     if (!tr) return r;
-    r.auto = !!tr.pasivo;
     var t = partida.turno, d = d20De(j);
     if (!esMiTurno() || !t || !t.tirado) { r.motivo = 'Solo en tu turno, despues de confirmar la tirada.'; return r; }
-    if (!d || d.usado) { r.motivo = 'El D20 ya se uso.'; return r; }
+    if (!d) { r.motivo = 'No puedes usar tu D20 este turno.'; return r; }
+    if (d.usado) { r.motivo = 'El D20 ya se uso.'; return r; }
     if (d.v === null || d.v === undefined) { r.motivo = 'Indica primero el resultado del D20.'; return r; }
-    if (tr.pasivo) { r.listo = tr.cumple(j, d); return r; }
     if (t.truco) { r.motivo = 'Ya usaste el truco del D20 en este turno.'; return r; }
     if (!cumpleReqD20(j.runa, valorDado(d))) { r.motivo = 'Tu D20 no cumple el requisito: ' + r.req + '.'; return r; }
     var m = tr.cond ? tr.cond(j, d, t) : null;
@@ -236,7 +206,6 @@ function infoTruco() {
 
 function usarTruco() {
     var inf = infoTruco();
-    if (inf.auto) { showNotice('Este truco es automatico: ' + inf.texto, 'Potenciar'); return; }
     if (!inf.listo) { showNotice(inf.motivo || 'El truco no esta disponible ahora.', 'Potenciar'); return; }
     var j = J(myId), t = partida.turno, d = d20De(j);
     cerrarZoom();

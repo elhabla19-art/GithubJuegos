@@ -38,7 +38,7 @@ function nuevoTurno(pid) {
     return { pid: pid, tirado: false, acciones: 0, forzados: 0, ignorar: false, ajuste: false, relanzo: false,
         jugadas: 0, descartes: 0, descAct: 0, descSinc: 0, faseDesc: false, descLibre: false,
         movLibre: false, bloqCarta: null, bloqDado: null, armado: null, m12: false, m17: false, uruz: false,
-        runaPoder: false, truco: false, sinc: false, m18: false };
+        runaPoder: false, truco: false, sinc: false, m18: false, m9: false, tomadas: 0, umbralExtra: {}, sinTope: false };
 }
 
 function aplicarPartida(p) {
@@ -59,6 +59,11 @@ function aplicarPartida(p) {
         j.id = pid;
         ['reservaTemp', 'limExtra', 'limRonda', 'berkana'].forEach(function(k) { if (typeof j[k] !== 'number') j[k] = 0; });
         if (!j.poolTemp) j.poolTemp = [];
+        if (!j.prot) j.prot = {};
+        if (!j.ef) j.ef = {};
+        if (!j.efRonda) j.efRonda = {};
+        if (!j.poolPerdidos) j.poolPerdidos = [];
+        if (!j.poolExtra) j.poolExtra = [];
     }
     gameStarted = !!partida.iniciada;
 }
@@ -199,6 +204,7 @@ function construirPartida(ids, d6Inicial) {
         var j = {
             id: pid, pv: 0, runa: runas[i], runaInicial: runas[i], act: [], sinc: [], pool: POOL_INICIAL.slice(), dados: [],
             reserva: 3, reservaMax: 3, reservaTemp: 0, limExtra: 0, limRonda: 0, berkana: 0, poolTemp: [], runaProt: false,
+            prot: {}, ef: {}, efRonda: {}, poolPerdidos: [], poolExtra: [],
             palosExtra: {}, paloAnulado: null, habCache: {}, ronda: nuevoEstadoRonda()
         };
         partida.jugadores[pid] = j;
@@ -261,7 +267,9 @@ function iniciarTurno(pid) {
     partida.turno = nuevoTurno(pid);
     // Los dados son fisicos: aparecen como figuras sin resultado y el jugador indica lo que saco
     j.dados = [];
+    j.prot = {};   // las protecciones de tus trucos duran hasta el inicio de tu siguiente turno
     j.pool.forEach(function(tp) { nuevoDado(j, tp); });
+    (j.poolExtra || []).forEach(function(tp) { nuevoDado(j, tp, { temp: true }); });   // dados robados / ganados para la ronda
     nuevoDado(j, 'd20', { personal: true });
     sincronizarDadosReserva(j);
     if (typeof hookInicioTurno === 'function') hookInicioTurno(pid);
@@ -320,14 +328,16 @@ function confirmarTirada() {
     if (t.tirado) { showNotice('Ya confirmaste la tirada de este turno.'); return; }
     if (!todosConValor(j)) { showNotice('Indica primero el resultado de todos tus dados: toca cada figura y elige el valor que sacaste.'); return; }
     var d20 = j.dados.filter(function(d) { return d.personal; })[0];
-    d20.mod = j.d20Bono || 0;   // Nauthiz: bono permanente del D20
-    j.d20Ult = valorDado(d20);
-    j.ronda.d20Max = Math.max(j.ronda.d20Max || 0, valorDado(d20));
+    if (d20) {
+        d20.mod = j.d20Bono || 0;   // Nauthiz: bono permanente del D20
+        j.d20Ult = valorDado(d20);
+        j.ronda.d20Max = Math.max(j.ronda.d20Max || 0, valorDado(d20));
+    }
     t.tirado = true;
     logReg(nom(myId) + ' tira: ' + j.dados.map(function(d) { return d.t + '=' + d.v; }).join(', ') + '.');
     if (typeof hookPostTirada === 'function') hookPostTirada(myId);
     // Sin Runa: un 20 natural en el d20 personal (cara del dado, sin modificadores) la recupera
-    if (!j.runa && d20.v === 20 && partida.runasBanco.length) {
+    if (!j.runa && d20 && d20.v === 20 && partida.runasBanco.length) {
         logReg(nom(myId) + ' saca un 20 natural en su d20 personal: recupera una Runa.');
         elegirRunaDelBanco('20 natural. Elige la Runa que recuperas', false, function(n) {
             if (n) tomarRunaDelBanco(myId, n, 'natural');
@@ -465,6 +475,7 @@ function pasarAlSiguiente() {
     if (pid) {
         var j = J(pid);
         j.dados = j.dados.filter(function(d) { return false; });   // los dados se vuelven a tirar cada turno
+        j.ef = {};                                                // las restricciones rivales duran hasta el final de este turno
     }
     partida.turnoIdx++;
     if (partida.turnoIdx >= partida.orden.length) {
@@ -508,6 +519,9 @@ function finDeRonda() {
         if (j.nauthizOn) j.d20Bono = (j.d20Bono || 0) + 1;
         (j.poolTemp || []).forEach(function(m) { if (j.pool[m.idx] === m.a) j.pool[m.idx] = m.de; });   // La Rueda dura la ronda
         j.poolTemp = [];
+        (j.poolPerdidos || []).forEach(function(t) { if (j.pool.length < MAX_DADOS) j.pool.push(t); });   // dados destruidos o robados vuelven
+        j.poolPerdidos = []; j.poolExtra = [];
+        j.efRonda = {};
         j.habCache = {};
         j.paloAnulado = null;
         j.palosExtra = {};
@@ -581,8 +595,10 @@ function actualizarUI() {
     }
     var habBtn = document.getElementById('habilidadesBtn');
     if (habBtn) habBtn.style.display = (partida.iniciada && tengoProgreso() && !partida.fin) ? '' : 'none';
-    var sincBtn = document.getElementById('sincroniaBtn');
-    if (sincBtn) sincBtn.style.display = (partida.iniciada && tengoProgreso() && !partida.fin) ? '' : 'none';
+    var ordBtn = document.getElementById('ordenarBtn');
+    if (ordBtn) ordBtn.style.display = (partida.iniciada && tengoProgreso() && !partida.fin) ? '' : 'none';
+    var compBtn = document.getElementById('comprarBtn');
+    if (compBtn) compBtn.style.display = (partida.iniciada && tengoProgreso() && !partida.fin) ? '' : 'none';
     var resetBtn = document.getElementById('resetGameBtn');
     if (resetBtn) resetBtn.style.display = (hostId === myId) ? '' : 'none';
 
