@@ -140,7 +140,13 @@ function ejecutarOps(pid, ops, mag, rival, i, cb) {
         case 'descartaDadosRival': {
             var rj3 = J(rival), robar = op.op === 'robaDadoRival';
             if (robar ? protegidoRobo(rival, 'dados') : protegidoDados(rival)) { logReg(nom(rival) + ' protege sus dados: el efecto no se aplica.'); return sig(); }
-            var veces = op.op === 'descartaDadosRival' ? op.n : 1, hechas = 0;
+            if (op.op === 'descartaDadosRival') {
+                var nn = Math.min(op.n, rj3.pool.length);
+                if (nn <= 0) { logReg(nom(rival) + ' no tiene dados en su pool.'); return sig(); }
+                crearPendiente(pid, rival, { tipo: 'dados', n: nn });
+                return sig();
+            }
+            var veces = 1, hechas = 0;
             var elegirDado3 = function() {
                 var cand = [];
                 rj3.pool.forEach(function(t, i) { if (op.op !== 'reduceDadoRival' || carasDe(t) > 4) cand.push({ valor: i, texto: t.toUpperCase() + ' de ' + nom(rival) + ' (dado ' + (i + 1) + ')' }); });
@@ -198,35 +204,29 @@ function ejecutarOps(pid, ops, mag, rival, i, cb) {
             if (!mano.length) { logReg(nom(pid) + ' no tiene cartas para dar.'); return sig(); }
             elegirCartas('Elige las cartas que das a ' + nom(rival), mano, op.n, false, function(sel) {
                 if (!sel) return sig();
-                var dar = function(zona) {
-                    sel.forEach(function(id) {
-                        quitarCartaDeMano(j, id);
-                        colocarCarta(J(rival), id, zona);
-                    });
-                    logReg(nom(pid) + ' da ' + sel.length + ' carta(s) a ' + nom(rival) + '.');
-                    sig();
-                };
                 if (op.tuZona) {
                     elegirOpcion('Zona donde las recibe ' + nom(rival), [
                         { valor: 'act', texto: 'Activacion' }, { valor: 'sinc', texto: 'Sincronia' }
-                    ], function(z) { dar(z || 'sinc'); }, false);
+                    ], function(z) {
+                        sel.forEach(function(id) { quitarCartaDeMano(j, id); colocarCarta(J(rival), id, z || 'sinc'); });
+                        logReg(nom(pid) + ' da ' + sel.length + ' carta(s) a ' + nom(rival) + ' (en ' + ((z || 'sinc') === 'act' ? 'Activacion' : 'Sincronia') + ', lo elige ' + nom(pid) + ').');
+                        avisar(rival, nom(pid) + ' te dio ' + sel.length + ' carta(s) y las coloco en ' + ((z || 'sinc') === 'act' ? 'Activacion' : 'Sincronia') + '.');
+                        sig();
+                    }, false);
                 } else {
-                    dar(null);   // el receptor "elige": se usa la zona preferida por palo
+                    // el receptor elige la zona: las cartas quedan en espera hasta que decida
+                    sel.forEach(function(id) { quitarCartaDeMano(j, id); });
+                    crearPendiente(pid, rival, { tipo: 'zona', cartas: sel });
+                    sig();
                 }
             });
             return;
         }
         case 'rivalDesc': {
-            var rj = J(rival), hechos = 0;
-            var pool = function() {
-                if (op.donde === 'act') return rj.act.slice();
-                if (op.donde === 'sinc') return rj.sinc.slice();
-                return cartasMano(rj);
-            };
-            for (var q = 0; q < op.n; q++) {
-                var cand = azar(pool());
-                if (!cand) break;
-                if (descartarDeRival(pid, rival, cand)) hechos++; else break;
+            if (op.donde === 'azar') {   // al azar: se avisa a quien ataca y a quien recibe
+                for (var q = 0; q < op.n; q++) { if (!descartarAlAzar(pid, rival, 'mano')) break; }
+            } else {                    // el afectado elige que carta descartar (de su Activacion, Sincronia o mano)
+                crearPendiente(pid, rival, { tipo: 'descarta', n: op.n, donde: op.donde });
             }
             return sig();
         }
@@ -255,14 +255,21 @@ function ejecutarOps(pid, ops, mag, rival, i, cb) {
         case 'robaSinc':
         case 'robaAct':
         case 'robaMano': {
-            var rj2 = J(rival);
-            for (var r = 0; r < op.n; r++) {
-                var fuente = op.op === 'robaSinc' ? rj2.sinc : (op.op === 'robaAct' ? rj2.act : cartasMano(rj2));
-                var c = azar(fuente);
-                if (!c) break;
-                if (!robarCartaDeRival(pid, rival, c, 'sinc')) break;
-            }
-            return sig();
+            var restantes2 = op.n;
+            var robarUna = function() {
+                if (restantes2 <= 0) return sig();
+                if (op.op === 'robaMano') {
+                    var cm = azar(cartasMano(J(rival)));
+                    if (cm) robarCartaDeRival(pid, rival, cm, 'sinc');
+                    restantes2--; return robarUna();
+                }
+                var etiqueta = op.op === 'robaSinc' ? 'Sincronia' : 'Activacion';
+                elegirCartaDeRival(rival, 'Roba una carta de la ' + etiqueta + ' (te quedan ' + restantes2 + ')', op.op === 'robaAct', op.op === 'robaSinc', function(c) {
+                    if (!c || !robarCartaDeRival(pid, rival, c, 'sinc')) return sig();
+                    restantes2--; robarUna();
+                });
+            };
+            return robarUna();
         }
     }
     sig();

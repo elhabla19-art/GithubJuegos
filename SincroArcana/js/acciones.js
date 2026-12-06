@@ -358,6 +358,9 @@ function elegirMiCarta(titulo, ids, cb) {
     elegirCartas(titulo, ids, 1, false, function(sel) { if (sel && sel.length) cb(sel[0]); }, true);
 }
 
+// Rival objetivo (elegido en la vista de la runa)
+function conObjetivo(cb) { var rv = objetivoDe(myId); if (!rv) { showNotice('No hay rivales.'); return; } cb(rv); }
+
 // ----- Intercambios con eleccion explicita (mi elemento, jugador y su elemento) -----
 // Los dados del pool de este turno se recrean segun j.pool (solo antes de tirar, cuando aun no tienen resultado)
 function retiparDadosPool(j) {
@@ -373,14 +376,14 @@ function cartasElegiblesRival(rv, soloAct, soloSinc) {
 }
 function elegirCartaDeRival(rv, titulo, soloAct, soloSinc, cb) {
     var lista = cartasElegiblesRival(rv, soloAct, soloSinc);
-    if (!lista.length) { showNotice(nom(rv) + ' no tiene cartas que puedas elegir.'); return; }
-    elegirCartas(titulo + ' (' + nom(rv) + ')', lista, 1, false, function(sel) { if (sel && sel.length) cb(sel[0]); }, true);
+    if (!lista.length) { showNotice(nom(rv) + ' no tiene cartas que puedas elegir.'); cb(null); return; }
+    elegirCartas(titulo + ' (' + nom(rv) + ')', lista, 1, false, function(sel) { if (sel && sel.length) cb(sel[0]); else cb(null); }, true);
 }
 function intercambioDados(j) {
     var mios = j.pool.map(function(t, i) { return { valor: i, texto: 'Mi ' + t.toUpperCase() + ' (dado ' + (i + 1) + ')' }; });
     elegirOpcion('Gebo: que dado tuyo entregas?', mios, function(a) {
         if (a === null) return;
-        elegirRival('Gebo: con que jugador intercambias?', function(rv) {
+        conObjetivo(function(rv) {
             if (!rv) return;
             var rj = J(rv);
             if (rj.runa === RUNA_FEHU) { showNotice(nom(rv) + ' tiene Fehu: sus dados no pueden ser robados.'); return; }
@@ -540,7 +543,7 @@ function listarHabilidades() {
         }); break;
         case RUNA_ALGIZ: add(runaTxt('dar 1 carta a un rival (solo antes de tirar, 1/turno)'), enRonda && !tirado && cartasTodas.length > 0 && rivalesDe(myId).length > 0, function() {
             elegirMiCarta('Algiz: que carta tuya das?', cartasTodas, function(id) {
-                elegirRival('Algiz: a que jugador se la das?', function(rv) {
+                conObjetivo(function(rv) {
                     if (!rv) return;
                     if (!quitarCartaDeMano(j, id)) return; colocarCarta(J(rv), id, null); partida.turno.runaPoder = true;
                     logReg(nom(myId) + ' da ' + MENORES[id].nombre + ' a ' + nom(rv) + ' (Algiz).'); commit();
@@ -548,7 +551,7 @@ function listarHabilidades() {
             });
         }, tirado ? 'solo antes de tirar los dados' : ''); break;
         case RUNA_SOWULO: add(runaTxt('robar 1 carta de la Sincronia de un rival (solo antes de tirar, 1/turno)'), enRonda && !tirado && rivalesDe(myId).length > 0, function() {
-            elegirRival('Sowulo: a que jugador le robas?', function(rv) {
+            conObjetivo(function(rv) {
                 if (!rv) return;
                 elegirCartaDeRival(rv, 'Sowulo: que carta de Sincronia robas?', false, true, function(c) {
                     if (robarCartaDeRival(myId, rv, c, 'sinc')) partida.turno.runaPoder = true;

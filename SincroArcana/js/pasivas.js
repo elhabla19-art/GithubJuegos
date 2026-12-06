@@ -100,9 +100,116 @@ function robarCartaDeRival(origen, rivalId, cardId, zonaDestino) {
     }
     quitarCartaDeMano(rj, cardId);
     colocarCarta(j, cardId, zonaDestino || 'sinc');
-    logReg(nom(origen) + ' roba una carta a ' + nom(rivalId) + '.');
+    logReg(nom(origen) + ' roba ' + MENORES[cardId].nombre + ' a ' + nom(rivalId) + '.');
+    avisar(rivalId, nom(origen) + ' te robo ' + MENORES[cardId].nombre + '.');
     return true;
 }
+// ----- Decisiones pendientes: el jugador afectado elige lo que descarta / cambia / donde coloca -----
+function permitidasDescarte(para, donde) {
+    var rj = J(para);
+    if (!rj || (rj.prot && rj.prot.cambio)) return [];
+    var l = donde === 'act' ? rj.act.slice() : (donde === 'sinc' ? rj.sinc.slice() : cartasMano(rj));
+    if (tienePasiva(para, 2, false)) l = l.filter(function(id) { return rj.sinc.indexOf(id) === -1; });   // La Sacerdotisa protege la Sincronia
+    return l;
+}
+function crearPendiente(origen, para, datos) {
+    var rj = J(para);
+    if (!rj) return null;
+    if (datos.tipo === 'descarta') {
+        if (rj.prot && rj.prot.cambio) { logReg(nom(para) + ' esta protegido (Isa): sus cartas no pueden ser descartadas.'); avisar(origen, nom(para) + ' esta protegido: no se descarto nada.'); return null; }
+        var perm = permitidasDescarte(para, datos.donde);
+        if (!perm.length) { logReg(nom(para) + ' no tiene cartas que pueda descartar por ese efecto.'); avisar(origen, nom(para) + ' no tenia cartas que descartar.'); return null; }
+        datos.n = Math.min(datos.n, perm.length);
+    }
+    var p = { id: ++partida.pendSeq, para: para, origen: origen };
+    for (var k in datos) p[k] = datos[k];
+    partida.pendientes.push(p);
+    var quien = nom(origen), cuando = nom(para);
+    var txt, reg;
+    if (p.tipo === 'descarta') { txt = quien + ' te obliga a descartar ' + p.n + ' carta(s). Eliges tu.'; reg = quien + ' obliga a ' + cuando + ' a descartar ' + p.n + ' carta(s) (lo elige ' + cuando + ').'; }
+    else if (p.tipo === 'zona') { txt = quien + ' te da ' + p.cartas.length + ' carta(s): elige donde colocarlas.'; reg = quien + ' da ' + p.cartas.length + ' carta(s) a ' + cuando + ' (el elige la zona).'; }
+    else if (p.tipo === 'swap') { txt = quien + ' te obliga a intercambiar ' + p.n + ' carta(s) de Activacion por Sincronia. Eliges tu.'; reg = quien + ' obliga a ' + cuando + ' a intercambiar ' + p.n + ' carta(s) (lo elige ' + cuando + ').'; }
+    else { txt = quien + ' te obliga a descartar ' + p.n + ' dado(s) de tu pool. Eliges tu.'; reg = quien + ' obliga a ' + cuando + ' a descartar ' + p.n + ' dado(s) del pool (lo elige ' + cuando + ').'; }
+    logReg(reg);
+    avisar(para, txt);
+    avisar(origen, 'Esperando que ' + cuando + ' elija.');
+    if (playersData[para] && playersData[para].offline) resolverPendienteAzar(p.id);
+    return p;
+}
+function quitarPendiente(id) {
+    var i = -1;
+    partida.pendientes.forEach(function(p, k) { if (p.id === id) i = k; });
+    return i === -1 ? null : partida.pendientes.splice(i, 1)[0];
+}
+// sel: descarta -> [ids]; zona -> 'act'|'sinc'; swap -> {act:[ids], sinc:[ids]}; dados -> [indices del pool]
+function resolverPendiente(id, sel, alAzar) {
+    var p = quitarPendiente(id);
+    if (!p) return;
+    var rj = J(p.para), og = J(p.origen);
+    if (!rj) return;
+    var marca = alAzar ? ' (al azar)' : '';
+    if (p.tipo === 'descarta') {
+        var perm = permitidasDescarte(p.para, p.donde);
+        sel = (sel || []).filter(function(c) { return perm.indexOf(c) !== -1; }).slice(0, p.n);
+        sel.forEach(function(c) {
+            descartarCarta(p.para, c, 'forzado');
+            logReg(nom(p.para) + ' descarta ' + MENORES[c].nombre + marca + ' (efecto de ' + nom(p.origen) + ').');
+            avisar(p.origen, nom(p.para) + ' descarto ' + MENORES[c].nombre + marca + '.');
+        });
+        if (sel.length && og) og.ronda.forzoDesc = true;
+    } else if (p.tipo === 'zona') {
+        var zona = sel === 'sinc' ? 'sinc' : 'act';
+        p.cartas.forEach(function(c) { colocarCarta(rj, c, zona); });
+        logReg(nom(p.para) + ' coloca ' + p.cartas.length + ' carta(s) recibida(s) en ' + (zona === 'act' ? 'Activacion' : 'Sincronia') + marca + '.');
+        avisar(p.origen, nom(p.para) + ' coloco las cartas en ' + (zona === 'act' ? 'Activacion' : 'Sincronia') + '.');
+    } else if (p.tipo === 'swap') {
+        var as = ((sel && sel.act) || []).filter(function(c) { return rj.act.indexOf(c) !== -1; });
+        var ss = ((sel && sel.sinc) || []).filter(function(c) { return rj.sinc.indexOf(c) !== -1; });
+        var n = Math.min(as.length, ss.length);
+        as = as.slice(0, n); ss = ss.slice(0, n);
+        as.forEach(function(c) { rj.act.splice(rj.act.indexOf(c), 1); rj.sinc.push(c); });
+        ss.forEach(function(c) { rj.sinc.splice(rj.sinc.indexOf(c), 1); rj.act.push(c); });
+        logReg(nom(p.para) + ' intercambia ' + n + ' carta(s) de Activacion por Sincronia' + marca + ' (efecto de ' + nom(p.origen) + ').');
+        avisar(p.origen, nom(p.para) + ' intercambio ' + n + ' carta(s)' + marca + '.');
+    } else if (p.tipo === 'dados') {
+        var idx = (sel || []).slice(0, p.n).filter(function(i, k, a) { return a.indexOf(i) === k && rj.pool[i]; }).sort(function(a, b) { return b - a; });
+        idx.forEach(function(i) {
+            var tp = rj.pool.splice(i, 1)[0]; rj.poolPerdidos.push(tp);
+            if (og) og.reserva = Math.min(og.reservaMax, og.reserva + 1);
+            logReg(nom(p.para) + ' descarta un ' + tp.toUpperCase() + ' de su pool hasta fin de ronda' + marca + '; ' + nom(p.origen) + ' gana 1 D6r.');
+            avisar(p.origen, nom(p.para) + ' descarto un ' + tp.toUpperCase() + marca + '; ganas 1 D6r.');
+        });
+        if (og) sincronizarDadosReserva(og);
+    }
+}
+function resolverPendienteAzar(id) {
+    var p = null;
+    partida.pendientes.forEach(function(x) { if (x.id === id) p = x; });
+    if (!p) return;
+    var rj = J(p.para);
+    if (!rj) { quitarPendiente(id); return; }
+    var sel;
+    if (p.tipo === 'descarta') sel = mezclar(permitidasDescarte(p.para, p.donde)).slice(0, p.n);
+    else if (p.tipo === 'zona') sel = 'act';
+    else if (p.tipo === 'swap') { var n = Math.min(p.n, rj.act.length, rj.sinc.length); sel = { act: mezclar(rj.act).slice(0, n), sinc: mezclar(rj.sinc).slice(0, n) }; }
+    else sel = mezclar(rj.pool.map(function(t, i) { return i; })).slice(0, p.n);
+    avisar(p.para, 'Se resolvio al azar un efecto de ' + nom(p.origen) + ' porque no estabas disponible.');
+    resolverPendiente(id, sel, true);
+}
+// Descarte al azar de un rival: avisa a ambos de que fue al azar y que carta se descarto
+function descartarAlAzar(origen, rv, donde) {
+    var perm = permitidasDescarte(rv, donde || 'mano');
+    if (!perm.length) { logReg(nom(rv) + ' no tiene cartas que pueda descartar por ese efecto.'); avisar(origen, nom(rv) + ' no tenia cartas que descartar (o esta protegido).'); return false; }
+    var c = azar(perm);
+    if (!descartarCarta(rv, c, 'forzado')) return false;
+    if (J(origen)) J(origen).ronda.forzoDesc = true;
+    logReg(nom(rv) + ' descarta ' + MENORES[c].nombre + ' al azar (efecto de ' + nom(origen) + ').');
+    avisar(rv, 'Se descarto al azar tu carta ' + MENORES[c].nombre + ' (efecto de ' + nom(origen) + ').');
+    avisar(origen, 'Al azar, ' + nom(rv) + ' descarto ' + MENORES[c].nombre + '.');
+    return true;
+}
+window.permitidasDescarte = permitidasDescarte; window.crearPendiente = crearPendiente; window.resolverPendiente = resolverPendiente;
+window.resolverPendienteAzar = resolverPendienteAzar; window.descartarAlAzar = descartarAlAzar;
 window.protegidoRobo = protegidoRobo; window.protegidoDados = protegidoDados;
 
 // Palos del ultimo Arcano Mayor revelado ('todos' = sin efecto)
@@ -115,24 +222,19 @@ function palosUltimoMayor() {
 // El rival intercambia n cartas de su Activacion por n de su Sincronia (al azar o elegidas por el atacante)
 function forzarIntercambioManos(origen, rv, n, elige, cb) {
     var rj = J(rv);
-    if (rj.prot && rj.prot.cambio) { logReg(nom(rv) + ' esta protegido (Isa): no puede ser forzado a cambiar cartas de mano.'); return cb(); }
+    if (rj.prot && rj.prot.cambio) { logReg(nom(rv) + ' esta protegido (Isa): no puede ser forzado a cambiar cartas de mano.'); avisar(origen, nom(rv) + ' esta protegido: no hubo intercambio.'); return cb(); }
     n = Math.min(n, rj.act.length, rj.sinc.length);
-    if (n <= 0) { logReg(nom(rv) + ' no tiene cartas suficientes para intercambiar.'); return cb(); }
-    var aplicar = function(delAct, delSinc) {
-        delAct.forEach(function(c) { rj.act.splice(rj.act.indexOf(c), 1); rj.sinc.push(c); });
-        delSinc.forEach(function(c) { rj.sinc.splice(rj.sinc.indexOf(c), 1); rj.act.push(c); });
-        logReg(nom(rv) + ' intercambia ' + n + ' carta(s) de su Activacion por ' + n + ' de su Sincronia (efecto de ' + nom(origen) + ').');
-        cb();
-    };
-    if (!elige) {
-        var as = mezclar(rj.act).slice(0, n), ss = mezclar(rj.sinc).slice(0, n);
-        return aplicar(as, ss);
-    }
+    if (n <= 0) { logReg(nom(rv) + ' no tiene cartas suficientes para intercambiar.'); avisar(origen, nom(rv) + ' no tenia cartas suficientes.'); return cb(); }
+    if (!elige) { crearPendiente(origen, rv, { tipo: 'swap', n: n }); return cb(); }   // lo elige el afectado
     elegirCartas('Cartas de la Activacion de ' + nom(rv) + ' que pasan a Sincronia', rj.act, n, false, function(a) {
         if (!a) return cb();
         elegirCartas('Cartas de la Sincronia de ' + nom(rv) + ' que pasan a Activacion', rj.sinc, n, false, function(b) {
             if (!b) return cb();
-            aplicar(a, b);
+            a.forEach(function(c) { rj.act.splice(rj.act.indexOf(c), 1); rj.sinc.push(c); });
+            b.forEach(function(c) { rj.sinc.splice(rj.sinc.indexOf(c), 1); rj.act.push(c); });
+            logReg(nom(origen) + ' elige que ' + n + ' carta(s) de ' + nom(rv) + ' pasan de Activacion a Sincronia y viceversa.');
+            avisar(rv, nom(origen) + ' eligio que ' + n + ' carta(s) tuyas cambian entre Activacion y Sincronia.');
+            cb();
         }, true);
     }, true);
 }
@@ -253,15 +355,14 @@ function hookInicioTurno(pid) {
     normalizarActivacion(pid);
     var act = pasivasActivas(pid);
     var tiene = function(n, inv) { return act.some(function(p) { return p.n === n && !!p.inv === !!inv; }); };
-    var rivales = rivalesDe(pid);
-    var rival = azar(rivales);
+    var rival = objetivoDe(pid);   // rival elegido en la vista de la runa
 
     if (tiene(1, false)) { nuevoDado(j, 'd8', { temp: true }); logReg(nom(pid) + ': El Mago anade un D8 temporal (tiralo e indica su resultado).'); }
-    if (tiene(4, false) && rival) { var r4 = azar(cartasMano(J(rival))); if (r4) descartarDeRival(pid, rival, r4); }
+    if (tiene(4, false) && rival) descartarAlAzar(pid, rival, 'mano');
     if (tiene(13, false) && rival) {
-        for (var q = 0; q < 3; q++) { var r13 = azar(cartasMano(J(rival))); if (r13) descartarDeRival(pid, rival, r13); }
+        for (var q = 0; q < 3; q++) descartarAlAzar(pid, rival, 'mano');
     }
-    if (tiene(16, false) && rival) { var r16 = azar(J(rival).act); if (r16) descartarDeRival(pid, rival, r16); }
+    if (tiene(16, false) && rival) crearPendiente(pid, rival, { tipo: 'descarta', n: 1, donde: 'act' });
     if (j.runa === RUNA_INGWAZ) { var rb = robarAMano(pid, 1); if (rb.length) logReg(nom(pid) + ': Ingwaz roba 1 carta adicional del mazo.'); }
     if (tiene(15, false) && rival && J(rival).reserva > 0 && !protegidoRobo(rival, 'dados')) {
         J(rival).reserva--; j.reserva = Math.min(j.reservaMax, j.reserva + 1);
@@ -289,7 +390,7 @@ function hookInicioTurno(pid) {
     }
     if (tiene(4, true) && rival) {
         var a4 = azar(j.act);
-        if (a4) { robarCartaDeRival(rival, pid, a4, 'act'); logReg(nom(rival) + ' roba una carta de Activacion a ' + nom(pid) + ' (El Emperador invertido).'); }
+        if (a4) { robarCartaDeRival(rival, pid, a4, 'act'); avisar(pid, 'Al azar, ' + nom(rival) + ' te robo ' + MENORES[a4].nombre + ' de tu Activacion (El Emperador invertido).'); }
     }
     if (tiene(15, true) && rival && j.reserva > 0 && !protegidoRobo(pid, 'dados')) {
         j.reserva--; J(rival).reserva = Math.min(J(rival).reservaMax, J(rival).reserva + 1);

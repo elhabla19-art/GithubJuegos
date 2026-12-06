@@ -72,6 +72,14 @@ function abrirZoomRuna(n) {
         : '<div class="runa-grande">\u2205</div><div class="zoom-nombre">Sin runa</div>' +
           '<div class="zoom-stats">No tienes los beneficios pasivos de una runa. Para recuperarla saca un 20 natural en tu D20 (cara del dado, sin modificadores) o usa la Nueve de Copas.</div>';
     var botones = '';
+    if (mia && rivalesDe(myId).length) {
+        // Rival al que van los efectos de tu runa y de los pasivos de Mayor, hasta que lo cambies aqui
+        var objActual = objetivoDe(myId);
+        botones += '<div class="zoom-acciones"><div class="zoom-stats"><span>Rival objetivo</span> (efectos de tu runa y pasivos de Mayor)</div><div class="objetivo-lista">' +
+            rivalesDe(myId).map(function(id) {
+                return '<button class="modal-btn btn-outline obj-btn' + (id === objActual ? ' sel' : '') + '" data-obj="' + escaparHtml(id) + '">' + escaparHtml(nom(id)) + ' (' + J(id).pv + ' PV)</button>';
+            }).join('') + '</div></div>';
+    }
     if (mia) {
         // Manipulacion de Mayores y de tu runa (1 por turno): cuesta cartas o la propia runa
         var est = estadoManipulacion();
@@ -79,13 +87,20 @@ function abrirZoomRuna(n) {
             return '<button class="modal-btn btn-outline" id="zManip_' + key + '"' + (est[key].ok ? '' : ' disabled') + '>' + texto + '</button>' +
                 (est[key].ok ? '' : '<span class="manip-motivo">' + escaparHtml(est[key].motivo) + '</span>');
         };
-        botones = '<div class="zoom-acciones"><div class="zoom-stats"><span>Manipulacion (1/turno)</span></div>' +
+        botones += '<div class="zoom-acciones"><div class="zoom-stats"><span>Manipulacion (1/turno)</span></div>' +
             fila('reemplazo', 'Reemplazar: \u22121 carta de cada palo') +
             fila('orient', 'Orientaci\u00f3n: Descarta Runa') +
             fila('runa', 'Cambiar Runa: \u22122 cartas del mismo palo') + '</div>';
     }
     abrirModalZoom(h + botones + '<button class="modal-btn btn-outline" id="zCerrar">Cerrar</button>');
     ['reemplazo', 'orient', 'runa'].forEach(function(k) { on('zManip_' + k, function() { ejecutarManipulacion(k); }); });
+    Array.prototype.forEach.call(document.querySelectorAll('#zoomContent [data-obj]'), function(b) {
+        b.addEventListener('click', function() {
+            J(myId).objetivo = b.getAttribute('data-obj');
+            commit();
+            abrirZoomRuna(n);   // refresca la seleccion
+        });
+    });
     on('zCerrar', cerrarZoom);
 }
 

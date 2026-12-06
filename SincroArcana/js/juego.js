@@ -24,7 +24,8 @@ function nuevaPartidaVacia(version) {
         ronda: 1, vuelta: 1, centroTam: CENTRO_TAMANO, orden: [], turnoIdx: 0,
         mazo: [], descarte: [], centro: [],
         mayoresMazo: [], mayores: [], runasBanco: [],
-        jugadores: {}, turno: null, registro: []
+        jugadores: {}, turno: null, registro: [],
+        pendientes: [], pendSeq: 0, avisos: [], avisoSeq: 0
     };
 }
 var partida = nuevaPartidaVacia();
@@ -43,10 +44,12 @@ function nuevoTurno(pid) {
 
 function aplicarPartida(p) {
     partida = p || nuevaPartidaVacia();
-    ['mazo', 'descarte', 'centro', 'mayoresMazo', 'mayores', 'runasBanco', 'registro', 'orden', 'ganadores'].forEach(function(k) {
+    ['mazo', 'descarte', 'centro', 'mayoresMazo', 'mayores', 'runasBanco', 'registro', 'orden', 'ganadores', 'pendientes', 'avisos'].forEach(function(k) {
         if (!partida[k]) partida[k] = [];
     });
     if (!partida.jugadores) partida.jugadores = {};
+    if (typeof partida.pendSeq !== 'number') partida.pendSeq = 0;
+    if (typeof partida.avisoSeq !== 'number') partida.avisoSeq = 0;
     for (var pid in partida.jugadores) {
         var j = partida.jugadores[pid];
         if (!j.act) j.act = [];
@@ -89,6 +92,22 @@ function logReg(txt) {
     partida.registro.push(txt);
     if (partida.registro.length > 120) partida.registro.shift();
 }
+// Avisos breves (toasts) dirigidos a un jugador: se sincronizan con el estado
+function avisar(pid, txt) {
+    if (!pid) return;
+    partida.avisos.push({ id: ++partida.avisoSeq, para: pid, txt: txt, t: Date.now() });
+    if (partida.avisos.length > 14) partida.avisos.shift();
+}
+window.avisar = avisar;
+// Rival objetivo de los efectos de tu Runa y de los pasivos de Mayor (se elige en la vista de la runa)
+function objetivoDe(pid) {
+    var j = J(pid);
+    if (!j) return null;
+    var rs = rivalesDe(pid);
+    if (j.objetivo && rs.indexOf(j.objetivo) !== -1) return j.objetivo;
+    return rs[0] || null;
+}
+window.objetivoDe = objetivoDe;
 function rivalesDe(pid) { return partida.orden.filter(function(id) { return id !== pid && partida.jugadores[id]; }); }
 function azar(arr) { return arr.length ? arr[Math.floor(Math.random() * arr.length)] : null; }
 function cartasMano(j) { return j.act.concat(j.sinc); }
@@ -438,6 +457,15 @@ function terminarTurno() {
     if (!(turnoId === myId || (soyAnfitrionOLocal() && turnoId))) { showNotice('Solo puedes terminar tu propio turno.'); return; }
     var pid = turnoId, j = J(pid), t = partida.turno;
     if (!t.tirado) { showNotice('Primero indica y confirma el resultado de tus dados.'); return; }
+    if (partida.pendientes.length) {
+        partida.pendientes.slice().forEach(function(p) {   // si el jugador afectado esta desconectado se resuelve al azar
+            if (!J(p.para) || (playersData[p.para] && playersData[p.para].offline)) resolverPendienteAzar(p.id);
+        });
+        if (partida.pendientes.length) {
+            showNotice('Esperando que ' + partida.pendientes.map(function(p) { return nom(p.para); }).join(' y ') + ' elija(n) lo que debe(n) descartar o cambiar por un efecto rival.', 'Esperando');
+            return;
+        }
+    }
 
     // Si el anfitrion fuerza el paso de otro jugador no se exigen las fases
     if (pid === myId) {
@@ -552,6 +580,10 @@ function terminarPartida() {
 function quitarJugadorDeJuego(pid) {
     if (!partida.jugadores[pid]) return;
     var j = partida.jugadores[pid];
+    partida.pendientes = partida.pendientes.filter(function(p) {
+        if (p.tipo === 'zona' && (p.para === pid || p.origen === pid)) partida.descarte = partida.descarte.concat(p.cartas || []);
+        return p.para !== pid && p.origen !== pid;
+    });
     partida.descarte = partida.descarte.concat(j.act, j.sinc);
     if (j.runa) partida.runasBanco.push(j.runa);
     var idx = partida.orden.indexOf(pid);
@@ -607,6 +639,7 @@ function actualizarUI() {
     renderLeaderboard();
     if (typeof renderRegistro === 'function') renderRegistro();
     if (typeof sincronizarFinPartida === 'function') sincronizarFinPartida();
+    if (typeof procesarEventos === 'function') procesarEventos();
 }
 window.actualizarUI = actualizarUI;
 

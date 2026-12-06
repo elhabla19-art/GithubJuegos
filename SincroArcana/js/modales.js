@@ -158,7 +158,22 @@ function cerrarSelect() {
     var m = document.getElementById('selectModal');
     if (m) m.style.display = 'none';
     selectCb = null; selectEstado = null;
+    setTimeout(function() { if (typeof procesarEventos === 'function') procesarEventos(); }, 80);   // por si hay una decision pendiente en espera
 }
+
+// Aviso breve y no bloqueante
+function mostrarToast(txt) {
+    var z = document.getElementById('toastZona');
+    if (!z) return;
+    var d = document.createElement('div');
+    d.className = 'toast';
+    d.textContent = fmtD(txt);
+    z.appendChild(d);
+    setTimeout(function() { d.classList.add('fuera'); }, 6500);
+    setTimeout(function() { if (d.parentNode) d.parentNode.removeChild(d); }, 7200);
+    while (z.children.length > 4) z.removeChild(z.firstChild);
+}
+window.mostrarToast = mostrarToast;
 function imgCarta(id) {
     var c = MENORES[id];
     return '<img src="' + c.imagen + '" alt="' + escaparHtml(c.nombre) + '" onerror="cartaSinImagen(this)">';

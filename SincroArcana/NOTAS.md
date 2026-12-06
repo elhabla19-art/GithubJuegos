@@ -30,13 +30,24 @@ Los demás solo aceptan versiones mayores. Así el azar (dados, mazos) no desinc
 - El D6 de orientación se pide con solo los 6 números.
 - Las cartas ya no parpadean: se reutilizan entre renders.
 
+## Rival objetivo, avisos y decisiones del afectado (actualización)
+- **Rival objetivo:** en la vista de tu runa (toca tu runa) eliges el rival al que van los efectos de tu runa (poderes y trucos del D20) y de los pasivos de Mayor, hasta que lo cambies ahí. Por defecto es el primer rival; se muestra en tu panel ("Rival objetivo"). Las cartas de la mesa siguen pidiéndote el rival al activarlas.
+- **Efectos al azar:** se descartan al azar y se avisa con un mensaje breve (toast) y en el Registro, tanto a quien ataca ("Al azar, Beto descartó X") como al afectado ("Se descartó al azar tu carta X").
+- **Decisiones del afectado:** cuando un rival te ataca con un efecto que dice que lo eliges tú, te aparece una ventana (sin cancelar) para elegir:
+  - descartar cartas de tu Activación, Sincronía o mano (As y Cinco de Copas, Dos de Espadas, La Torre, Algiz);
+  - la zona donde colocas las cartas que te dan (Copas/Bastos/Oros "él elige zona");
+  - qué cartas intercambias entre Activación y Sincronía (Seis y Ocho de Copas, Gebo, Teiwaz);
+  - qué dados de tu pool descartas (Reina de Espadas).
+  Quien ataca no puede terminar su turno hasta que el afectado decida; si el afectado está desconectado se resuelve al azar y se le avisa. Isa y La Sacerdotisa (Sincronía) siguen protegiendo.
+- **Robos:** quien ataca elige la carta que roba (Siete y Sota de Copas, Perth, Sowulo); el afectado recibe un aviso.
+
 ## Última actualización (Ordenar, compra de D6, tomas, runas y cartas nuevas)
 - **Runa:** al tocar tu runa (o "Sin runa") se abre su vista con los tres botones de **Manipulación** (1 por turno): `Reemplazar: −1 carta de cada palo`, `Orientación: Descarta Runa`, `Cambiar Runa: −2 cartas del mismo palo`. Se quitó el botón lateral "Manipulación".
 - **Ordenar:** el botón lateral muestra los iconos de los 4 palos; eliges el prioritario y tus cartas de Activación y de Sincronía se muestran agrupadas por palo (el prioritario primero, luego Oros, Bastos, Copas, Espadas) y de menor a mayor. Es solo una vista tuya (no afecta a la partida); el icono ✕ la quita.
 - **Máximo 3 cartas tomadas por turno** (Toma con dado o con truco de runa). Activar sigue limitado solo por los dados. Los efectos de cartas que "roban sin gastar dado de Toma" no cuentan.
 - **Comprar D6:** botón lateral. Cuesta **10 PV** y descartar 1 carta de tu mano de alguno de los palos del Mayor revelado esta ronda (El Mundo: cualquier palo). Añade un D6 permanente al pool (máx. 10); antes de tirar ya cuenta este turno, después desde el siguiente.
 - **Mayores nuevos:** La Sacerdotisa (inmune solo al descarte de Sincronía), El Ermitaño (habilidad: eliges cartas del Centro, que se descartan, y robas 1 del mazo por cada una; solo antes de tirar), El Colgado invertido (con 3+ en Activación descartas 1), La Muerte (descartas 3 cartas rivales al azar / toda tu Activación), El Sol (±3 PV), El Mundo (puedes relanzar tu D20 y escoger / no puedes usar tu D20).
-- **Efectos contra rivales:** "no puede usar dados D4/D6/D8+", "solo/no puede activar cartas del palo del último Mayor" y las restricciones de Eihwaz/Raidho/Mannaz duran hasta el final del próximo turno del rival. "Solo 1 activación por turno" (Rey de Copas) dura la ronda. Los dados destruidos, robados o descartados vuelven al pool del rival al final de la ronda. El intercambio Activación↔Sincronía forzado se aplica al instante (los dados/cartas ya quedan así para su próximo turno); si lo eliges tú (Caballo de Copas) escoges cartas de ambas manos.
+- **Efectos contra rivales:** "no puede usar dados D4/D6/D8+", "solo/no puede activar cartas del palo del último Mayor" y las restricciones de Eihwaz/Raidho/Mannaz duran hasta el final del próximo turno del rival. "Solo 1 activación por turno" (Rey de Copas) dura la ronda. Los dados destruidos, robados o descartados vuelven al pool del rival al final de la ronda. El intercambio Activación↔Sincronía forzado lo elige el afectado (salvo el Caballo de Copas, que elige quien ataca) y vale para su próximo turno.
 - **Protecciones (trucos):** Fehu (no te roban dados ni cartas), Nauthiz (no reducen ni bloquean tus dados), Isa (no descartan ni cambian de mano tus cartas); duran hasta el inicio de tu siguiente turno. Fehu pasivo protege tus dados siempre.
 - **Runas:** nueva tabla de trucos con Requisito D20. Interpretaciones: Kaunaz (próxima activación ×2 y sin "tope 10"), Hagalaz (copiar el resultado de un dado de tu pool en otro), Wunjo (+2 a un dado de tu pool), Laguz (requisito D20 = 1: recuperas 1 carta del descarte), Ingwaz (robas 1 carta extra al inicio de turno; truco: eliges la orientación de un Mayor), Othala (Mayor a Normal y protegido esta ronda), Thurisaz (cuenta como toma pero no gasta dado), Eihwaz/Raidho/Mannaz (restricciones al rival que eliges).
 

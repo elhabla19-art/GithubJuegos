@@ -86,7 +86,7 @@ var TABLA_MENORES = {
     ],
     espadas: [
         [4, 2, 3, 1, [{ op: 'rivalPv', f: FIJO(1) }], 'Un rival pierde 1 PV.'],
-        [4, 2, 4, 1, [{ op: 'rivalDesc', n: 1, donde: 'azar' }], 'El rival descarta 1 carta (el elige zona).'],
+        [4, 2, 4, 1, [{ op: 'rivalDesc', n: 1, donde: 'mano' }], 'El rival descarta 1 carta (el elige zona).'],
         [6, 3, 4, 2, [{ op: 'rivalSinDado', tam: [4] }], 'El rival no puede usar sus dados d4 este turno.'],
         [6, 3, 5, 2, [{ op: 'reduceDadoRival' }], 'Reduce 1 dado del pool rival en 1 tamano (ej. d8->d6, min d4).'],
         [8, 4, 6, 2, [{ op: 'rivalSinDado', tam: [6] }], 'El rival no puede usar sus dados d6 este turno.'],

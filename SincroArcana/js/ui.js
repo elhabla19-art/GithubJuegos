@@ -313,7 +313,8 @@ function renderizarMiZona() {
         '<div class="mis-stats"><span class="stat"><b>' + j.pv + '</b> PV</span>' +
         '<span class="stat"><b>' + j.reserva + '/' + j.reservaMax + '</b> D6r' + (j.reservaTemp ? ' (+' + j.reservaTemp + ' temp.)' : '') + '</span>' +
         '<span class="stat">Pool: ' + j.pool.join(' ').toUpperCase() + ' + D20</span></div>' +
-        '<div class="mis-stats">' + miniPalos(myId) + '</div>';
+        '<div class="mis-stats">' + miniPalos(myId) + '</div>' +
+        (rivalesDe(myId).length ? '<div class="mis-stats"><span class="stat">Rival objetivo: <b>' + escaparHtml(nom(objetivoDe(myId))) + '</b></span></div>' : '');
     document.getElementById('miRuna').addEventListener('click', function() { abrirZoomRuna(j.runa || 0); });
 
     if (zona.getAttribute('data-sk') !== '1') {
@@ -420,6 +421,73 @@ function renderizarMiZona() {
         return { key: 's' + id, crear: function() { return crearCartaMenorEl(id, 'sinc'); }, actualizar: function(el) { actualizarClaseCarta(el, claseMia(id, false)); } };
     }), 'Vacia');
 }
+
+// ===== AVISOS Y DECISIONES PENDIENTES =====
+var avisoVisto = null;
+function procesarAvisos() {
+    var max = 0;
+    partida.avisos.forEach(function(a) { max = Math.max(max, a.id); });
+    if (avisoVisto === null) { avisoVisto = max; return; }
+    partida.avisos.forEach(function(a) {
+        if (a.id > avisoVisto && a.para === myId && Date.now() - a.t < 90000) mostrarToast(a.txt);
+    });
+    avisoVisto = Math.max(avisoVisto, max);
+}
+
+var pendienteEnCurso = null;
+function finPendiente(p) { pendienteEnCurso = null; commit(); }
+function procesarPendientes() {
+    if (!partida.iniciada || !tengoProgreso()) return;
+    if (pendienteEnCurso !== null) {
+        var sigue = partida.pendientes.some(function(p) { return p.id === pendienteEnCurso; });
+        if (sigue) return;
+        pendienteEnCurso = null;
+    }
+    var sm = document.getElementById('selectModal');
+    if (sm && sm.style.display === 'flex') return;   // espera a que termine la seleccion en curso
+    var p = partida.pendientes.filter(function(x) { return x.para === myId; })[0];
+    if (!p) return;
+    pendienteEnCurso = p.id;
+    var quien = nom(p.origen);
+    if (p.tipo === 'descarta') {
+        var perm = permitidasDescarte(myId, p.donde), n = Math.min(p.n, perm.length);
+        var donde = p.donde === 'act' ? 'de tu Activacion' : (p.donde === 'sinc' ? 'de tu Sincronia' : 'de tu mano');
+        if (!n) { resolverPendiente(p.id, []); return finPendiente(p); }
+        elegirCartas(quien + ' te obliga a descartar ' + n + ' carta(s) ' + donde + '. Elige', perm, n, false, function(sel) {
+            resolverPendiente(p.id, sel || []); finPendiente(p);
+        });
+    } else if (p.tipo === 'zona') {
+        var j = J(myId), hay = j.act.length < limiteActivacionJ(j);
+        elegirOpcion(quien + ' te da ' + p.cartas.map(function(id) { return MENORES[id].nombre; }).join(', ') + '. Donde las colocas?', [
+            { valor: 'act', texto: 'Activacion (' + j.act.length + '/' + limiteActivacionJ(j) + (hay ? '' : ', llena: iran a Sincronia') + ')' },
+            { valor: 'sinc', texto: 'Sincronia' }
+        ], function(z) { resolverPendiente(p.id, z || 'sinc'); finPendiente(p); }, false);
+    } else if (p.tipo === 'swap') {
+        var j2 = J(myId), n2 = Math.min(p.n, j2.act.length, j2.sinc.length);
+        if (!n2) { resolverPendiente(p.id, { act: [], sinc: [] }); return finPendiente(p); }
+        elegirCartas(quien + ' te obliga a intercambiar cartas: elige ' + n2 + ' de tu Activacion que pasan a Sincronia', j2.act, n2, false, function(a) {
+            elegirCartas('Ahora elige ' + n2 + ' de tu Sincronia que pasan a Activacion', j2.sinc, n2, false, function(b) {
+                resolverPendiente(p.id, { act: a || [], sinc: b || [] }); finPendiente(p);
+            });
+        });
+    } else if (p.tipo === 'dados') {
+        var j3 = J(myId), elegidos = [];
+        var siguiente = function() {
+            if (elegidos.length >= p.n || elegidos.length >= j3.pool.length) { resolverPendiente(p.id, elegidos); return finPendiente(p); }
+            var ops = [];
+            j3.pool.forEach(function(t, i) { if (elegidos.indexOf(i) === -1) ops.push({ valor: i, texto: t.toUpperCase() + ' (dado ' + (i + 1) + ')' }); });
+            elegirOpcion(quien + ' te obliga a descartar ' + p.n + ' dado(s) de tu pool (vuelven al final de la ronda). Elige el ' + (elegidos.length + 1), ops, function(i) {
+                elegidos.push(i === null ? ops[0].valor : i); siguiente();
+            }, false);
+        };
+        siguiente();
+    }
+}
+function procesarEventos() {
+    procesarAvisos();
+    procesarPendientes();
+}
+window.procesarEventos = procesarEventos;
 
 // ===== REGISTRO =====
 function renderRegistro() {

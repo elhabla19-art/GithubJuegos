@@ -20,7 +20,8 @@ function convertirAD12(j, d, fin, quien) {
     logReg(nom(myId) + ' convierte su D20 en un D12 con resultado ' + valorDado(d) + ' (' + quien + ').');
     fin();
 }
-function conRival(titulo, cb) { elegirRival(titulo, function(rv) { if (rv) cb(rv); }); }
+// El rival afectado es el que elegiste en la vista de tu runa (rival objetivo)
+function conRival(titulo, cb) { var rv = objetivoDe(myId); if (!rv) { showNotice('No hay rivales.'); return; } cb(rv); }
 function dadosPoolValorados(j, excluirId) {
     return j.dados.filter(function(x) { return !x.res && x.t !== 'd20' && !x.personal && x.id !== excluirId && x.v !== null && x.v !== undefined; });
 }
@@ -109,8 +110,7 @@ var TRUCOS = {
     15: { cond: function() { return rivalesDe(myId).length ? null : 'No hay rivales.'; },
           run: function(j, d, t, fin) {
               conRival('Algiz: a que rival?', function(rv) {
-                  var c = azar(J(rv).sinc);
-                  if (c) descartarDeRival(myId, rv, c); else logReg(nom(rv) + ' no tiene cartas en Sincronia.');
+                  crearPendiente(myId, rv, { tipo: 'descarta', n: 1, donde: 'sinc' });   // el rival elige cual
                   if (J(rv).reserva > 0 && !protegidoRobo(rv, 'dados')) {
                       J(rv).reserva--; j.reserva = Math.min(j.reservaMax, j.reserva + 1); sincronizarDadosReserva(j);
                       logReg(nom(myId) + ' roba 1 D6r a ' + nom(rv) + ' (Algiz).');
